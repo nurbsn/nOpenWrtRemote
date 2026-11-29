@@ -29,6 +29,13 @@ public partial class RemoteLuciViewModel : ObservableObject
             TunnelBadge = $"E2EE • {session.LatencyMs} ms";
             CacheStats = $"Cache: {proxy.CacheHits} hit";
         }
+        else
+        {
+            AllowedBaseUrl = "http://127.0.0.1";
+            EntryUrl = "about:blank";
+            TunnelBadge = "Brak aktywnego tunelu";
+            CacheStats = "Cache: 0";
+        }
     }
 
     [RelayCommand]

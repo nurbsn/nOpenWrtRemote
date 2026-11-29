@@ -6,6 +6,10 @@
 #include <ctype.h>
 #include <errno.h>
 #include <json-c/json.h>
+#include <mbedtls/ctr_drbg.h>
+#include <mbedtls/entropy.h>
+#include <mbedtls/net_sockets.h>
+#include <mbedtls/ssl.h>
 #include <netdb.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,9 +49,21 @@ typedef struct {
     void *user_data;
 } tunnel_ctx_t;
 
-static int parse_http_target(const char *url, char *host, size_t host_cap, char *port, size_t port_cap) {
-    if (strncmp(url, "http://", 7) != 0) return -1;
-    const char *p = url + 7;
+static int parse_http_target(const char *url, bool *use_tls, char *host, size_t host_cap, char *port, size_t port_cap) {
+    const char *p = NULL;
+    const char *default_port = "80";
+    if (strncmp(url, "http://", 7) == 0) {
+        *use_tls = false;
+        p = url + 7;
+        default_port = "80";
+    } else if (strncmp(url, "https://", 8) == 0) {
+        *use_tls = true;
+        p = url + 8;
+        default_port = "443";
+    } else {
+        return -1;
+    }
+
     const char *slash = strchr(p, '/');
     size_t len = slash ? (size_t)(slash - p) : strlen(p);
     if (len == 0 || len >= host_cap) return -1;
@@ -62,9 +78,81 @@ static int parse_http_target(const char *url, char *host, size_t host_cap, char 
         *colon = '\0';
         snprintf(port, port_cap, "%s", colon + 1);
     } else {
-        snprintf(port, port_cap, "80");
+        snprintf(port, port_cap, "%s", default_port);
     }
     snprintf(host, host_cap, "%s", auth);
+    return 0;
+}
+
+static bool is_loopback_host(const char *host) {
+    return strcmp(host, "127.0.0.1") == 0 ||
+           strcmp(host, "::1") == 0 ||
+           strcasecmp(host, "localhost") == 0;
+}
+
+static int local_bio_send(void *ctx, const unsigned char *buf, size_t len) {
+    int fd = *(int *)ctx;
+    ssize_t n = send(fd, buf, len, 0);
+    if (n < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return MBEDTLS_ERR_SSL_WANT_WRITE;
+        return MBEDTLS_ERR_NET_SEND_FAILED;
+    }
+    return (int)n;
+}
+
+static int local_bio_recv(void *ctx, unsigned char *buf, size_t len) {
+    int fd = *(int *)ctx;
+    ssize_t n = recv(fd, buf, len, 0);
+    if (n < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK) return MBEDTLS_ERR_SSL_TIMEOUT;
+        if (errno == EINTR) return MBEDTLS_ERR_SSL_WANT_READ;
+        return MBEDTLS_ERR_NET_RECV_FAILED;
+    }
+    if (n == 0) return MBEDTLS_ERR_NET_CONN_RESET;
+    return (int)n;
+}
+
+static int ssl_write_all(mbedtls_ssl_context *ssl, const uint8_t *buf, size_t len) {
+    size_t off = 0;
+    while (off < len) {
+        int n = mbedtls_ssl_write(ssl, buf + off, len - off);
+        if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+        if (n <= 0) return -1;
+        off += (size_t)n;
+    }
+    return 0;
+}
+
+static int read_all_ssl_response(mbedtls_ssl_context *ssl, uint8_t **out_raw, size_t *out_len) {
+    size_t cap = 16384;
+    size_t len = 0;
+    uint8_t *buf = malloc(cap);
+    if (!buf) return -1;
+
+    for (;;) {
+        if (len + 4096 > cap) {
+            if (cap >= MAX_HTTP_BODY_BYTES) {
+                free(buf);
+                return -1;
+            }
+            cap *= 2;
+            uint8_t *next = realloc(buf, cap);
+            if (!next) { free(buf); return -1; }
+            buf = next;
+        }
+        int n = mbedtls_ssl_read(ssl, buf + len, cap - len - 1);
+        if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+        if (n == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || n == 0) break;
+        if (n < 0) {
+            if (len > 0) break;
+            free(buf);
+            return -1;
+        }
+        len += (size_t)n;
+    }
+    buf[len] = '\0';
+    *out_raw = buf;
+    *out_len = len;
     return 0;
 }
 
@@ -195,16 +283,114 @@ static void send_http_error(nort_ws_t *ws, nort_tunnel_crypto_t *tc, uint32_t st
     json_object_put(meta);
 }
 
-static void handle_ubus_req(nort_ws_t *ws, nort_tunnel_crypto_t *tc, const char *local_target, uint32_t stream_id, const uint8_t *body, size_t body_len) {
-    char host[192], port[16];
-    if (parse_http_target(local_target, host, sizeof(host), port, sizeof(port)) != 0) {
-        (void)send_encrypted_frame(ws, tc, NORT_FRAME_HTTP_RST, stream_id, (const uint8_t *)"bad local_target", 16);
-        return;
+static int local_http_exchange_once(
+    bool use_tls,
+    const char *host,
+    const char *port,
+    const char *req_hdr,
+    size_t req_hdr_len,
+    const uint8_t *body,
+    size_t body_len,
+    uint8_t **out_raw,
+    size_t *out_len
+) {
+    int fd = tcp_connect_local(host, port);
+    if (fd < 0) return -1;
+
+    if (!use_tls) {
+        if (send_all_fd(fd, (const uint8_t *)req_hdr, req_hdr_len) != 0 ||
+            (body_len > 0 && send_all_fd(fd, body, body_len) != 0)) {
+            close(fd);
+            return -1;
+        }
+        int rc = read_all_http_response(fd, out_raw, out_len);
+        close(fd);
+        return rc;
     }
 
-    int fd = tcp_connect_local(host, port);
-    if (fd < 0) {
-        (void)send_encrypted_frame(ws, tc, NORT_FRAME_HTTP_RST, stream_id, (const uint8_t *)"ubus unreachable", 16);
+    if (!is_loopback_host(host)) {
+        close(fd);
+        return -1;
+    }
+
+    mbedtls_ssl_context ssl;
+    mbedtls_ssl_config conf;
+    mbedtls_ctr_drbg_context ctr_drbg;
+    mbedtls_entropy_context entropy;
+    mbedtls_ssl_init(&ssl);
+    mbedtls_ssl_config_init(&conf);
+    mbedtls_ctr_drbg_init(&ctr_drbg);
+    mbedtls_entropy_init(&entropy);
+
+    int rc = -1;
+    static const char pers[] = "nort_local_https";
+    if (mbedtls_ctr_drbg_seed(&ctr_drbg, mbedtls_entropy_func, &entropy,
+                              (const unsigned char *)pers, sizeof(pers) - 1) == 0 &&
+        mbedtls_ssl_config_defaults(&conf, MBEDTLS_SSL_IS_CLIENT,
+                                    MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT) == 0) {
+        /* Self-signed uhttpd cert is expected on local loopback 127.0.0.1/localhost only. */
+        mbedtls_ssl_conf_authmode(&conf, MBEDTLS_SSL_VERIFY_NONE);
+        mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &ctr_drbg);
+        if (mbedtls_ssl_setup(&ssl, &conf) == 0) {
+            mbedtls_ssl_set_bio(&ssl, &fd, local_bio_send, local_bio_recv, NULL);
+            int hrc;
+            while ((hrc = mbedtls_ssl_handshake(&ssl)) != 0) {
+                if (hrc != MBEDTLS_ERR_SSL_WANT_READ && hrc != MBEDTLS_ERR_SSL_WANT_WRITE) break;
+            }
+            if (hrc == 0 &&
+                ssl_write_all(&ssl, (const uint8_t *)req_hdr, req_hdr_len) == 0 &&
+                (body_len == 0 || ssl_write_all(&ssl, body, body_len) == 0)) {
+                rc = read_all_ssl_response(&ssl, out_raw, out_len);
+            }
+        }
+    }
+
+    mbedtls_ssl_close_notify(&ssl);
+    mbedtls_ssl_free(&ssl);
+    mbedtls_ssl_config_free(&conf);
+    mbedtls_ctr_drbg_free(&ctr_drbg);
+    mbedtls_entropy_free(&entropy);
+    close(fd);
+    return rc;
+}
+
+static bool extract_loopback_https_redirect(const uint8_t *raw, size_t raw_len, char *out_host, size_t host_cap, char *out_port, size_t port_cap) {
+    const char *sep = strstr((const char *)raw, "\r\n\r\n");
+    size_t hdr_len = sep ? (size_t)(sep - (const char *)raw) : raw_len;
+    if (hdr_len > 8192) hdr_len = 8192;
+
+    char hdr_copy[8193];
+    memcpy(hdr_copy, raw, hdr_len);
+    hdr_copy[hdr_len] = '\0';
+
+    char *sp = strchr(hdr_copy, ' ');
+    if (!sp) return false;
+    int code = atoi(sp + 1);
+    if (code != 301 && code != 302 && code != 307 && code != 308) return false;
+
+    const char *loc = find_str_ci(hdr_copy, "\nLocation:");
+    if (!loc) return false;
+    loc += 10;
+    while (*loc == ' ' || *loc == '\t') loc++;
+
+    const char *eol = strpbrk(loc, "\r\n");
+    size_t loc_len = eol ? (size_t)(eol - loc) : strlen(loc);
+    if (loc_len < 9 || loc_len >= 512) return false;
+
+    char loc_url[512];
+    memcpy(loc_url, loc, loc_len);
+    loc_url[loc_len] = '\0';
+
+    bool redir_tls = false;
+    if (parse_http_target(loc_url, &redir_tls, out_host, host_cap, out_port, port_cap) != 0) return false;
+    return redir_tls && is_loopback_host(out_host);
+}
+
+static void handle_ubus_req(nort_ws_t *ws, nort_tunnel_crypto_t *tc, const char *local_target, uint32_t stream_id, const uint8_t *body, size_t body_len) {
+    bool use_tls = false;
+    char host[192], port[16];
+    if (parse_http_target(local_target, &use_tls, host, sizeof(host), port, sizeof(port)) != 0) {
+        (void)send_encrypted_frame(ws, tc, NORT_FRAME_HTTP_RST, stream_id, (const uint8_t *)"bad local_target", 16);
         return;
     }
 
@@ -218,21 +404,31 @@ static void handle_ubus_req(nort_ws_t *ws, nort_tunnel_crypto_t *tc, const char 
         "Connection: close\r\n\r\n",
         host, port, body_len);
 
-    if (send_all_fd(fd, (const uint8_t *)hdr, (size_t)hlen) != 0 ||
-        (body_len > 0 && send_all_fd(fd, body, body_len) != 0)) {
-        close(fd);
-        (void)send_encrypted_frame(ws, tc, NORT_FRAME_HTTP_RST, stream_id, (const uint8_t *)"ubus write failed", 17);
+    uint8_t *raw = NULL;
+    size_t raw_len = 0;
+    if (local_http_exchange_once(use_tls, host, port, hdr, (size_t)hlen, body, body_len, &raw, &raw_len) != 0) {
+        (void)send_encrypted_frame(ws, tc, NORT_FRAME_HTTP_RST, stream_id, (const uint8_t *)"ubus request failed", 19);
         return;
     }
 
-    uint8_t *raw = NULL;
-    size_t raw_len = 0;
-    if (read_all_http_response(fd, &raw, &raw_len) != 0) {
-        close(fd);
-        (void)send_encrypted_frame(ws, tc, NORT_FRAME_HTTP_RST, stream_id, (const uint8_t *)"ubus read failed", 16);
-        return;
+    char redir_host[192], redir_port[16];
+    if (!use_tls && extract_loopback_https_redirect(raw, raw_len, redir_host, sizeof(redir_host), redir_port, sizeof(redir_port))) {
+        free(raw);
+        raw = NULL;
+        raw_len = 0;
+        hlen = snprintf(
+            hdr, sizeof(hdr),
+            "POST /ubus HTTP/1.1\r\n"
+            "Host: %s:%s\r\n"
+            "Content-Type: application/json\r\n"
+            "Content-Length: %zu\r\n"
+            "Connection: close\r\n\r\n",
+            redir_host, redir_port, body_len);
+        if (local_http_exchange_once(true, redir_host, redir_port, hdr, (size_t)hlen, body, body_len, &raw, &raw_len) != 0) {
+            (void)send_encrypted_frame(ws, tc, NORT_FRAME_HTTP_RST, stream_id, (const uint8_t *)"ubus https redirect failed", 26);
+            return;
+        }
     }
-    close(fd);
 
     char *sep = strstr((char *)raw, "\r\n\r\n");
     if (!sep) {
@@ -259,6 +455,45 @@ static void handle_ubus_req(nort_ws_t *ws, nort_tunnel_crypto_t *tc, const char 
     free(raw);
 }
 
+static char *build_http_req_header(
+    const char *method,
+    const char *path,
+    const char *host,
+    const char *port,
+    struct json_object *jheaders,
+    size_t body_len,
+    size_t *out_len
+) {
+    size_t req_cap = 4096 + strlen(path);
+    char *req_hdr = malloc(req_cap);
+    if (!req_hdr) return NULL;
+
+    int off = snprintf(req_hdr, req_cap, "%s %s HTTP/1.1\r\nHost: %s:%s\r\n", method, path, host, port);
+    if (jheaders && json_object_is_type(jheaders, json_type_object)) {
+        json_object_object_foreach(jheaders, key, val_arr) {
+            if (strcasecmp(key, "Host") == 0 || strcasecmp(key, "Connection") == 0 ||
+                strcasecmp(key, "Content-Length") == 0 || strcasecmp(key, "Accept-Encoding") == 0) {
+                continue;
+            }
+            if (json_object_is_type(val_arr, json_type_array)) {
+                size_t arr_len = json_object_array_length(val_arr);
+                for (size_t i = 0; i < arr_len; i++) {
+                    const char *v = json_object_get_string(json_object_array_get_idx(val_arr, i));
+                    if (v && (size_t)off + strlen(key) + strlen(v) + 8 < req_cap) {
+                        off += snprintf(req_hdr + off, req_cap - (size_t)off, "%s: %s\r\n", key, v);
+                    }
+                }
+            }
+        }
+    }
+    if (body_len > 0) {
+        off += snprintf(req_hdr + off, req_cap - (size_t)off, "Content-Length: %zu\r\n", body_len);
+    }
+    off += snprintf(req_hdr + off, req_cap - (size_t)off, "Connection: close\r\n\r\n");
+    *out_len = (size_t)off;
+    return req_hdr;
+}
+
 static void handle_http_stream(
     nort_ws_t *ws,
     nort_tunnel_crypto_t *tc,
@@ -277,6 +512,7 @@ static void handle_http_stream(
     const char *path = "/";
     if (json_object_object_get_ex(meta, "method", &jmethod)) method = json_object_get_string(jmethod);
     if (json_object_object_get_ex(meta, "path", &jpath)) path = json_object_get_string(jpath);
+    (void)json_object_object_get_ex(meta, "headers", &jheaders);
 
     if (path[0] != '/') {
         send_http_error(ws, tc, st->stream_id, 400, "Path must start with /");
@@ -289,72 +525,49 @@ static void handle_http_stream(
         return;
     }
 
+    bool use_tls = false;
     char host[192], port[16];
-    if (parse_http_target(local_target, host, sizeof(host), port, sizeof(port)) != 0) {
+    if (parse_http_target(local_target, &use_tls, host, sizeof(host), port, sizeof(port)) != 0) {
         send_http_error(ws, tc, st->stream_id, 502, "Invalid local_target");
         json_object_put(meta);
         return;
     }
 
-    int fd = tcp_connect_local(host, port);
-    if (fd < 0) {
-        send_http_error(ws, tc, st->stream_id, 502, "Local LuCI unreachable");
-        json_object_put(meta);
-        return;
-    }
-
-    size_t req_cap = 4096 + strlen(path);
-    char *req_hdr = malloc(req_cap);
+    size_t hdr_req_len = 0;
+    char *req_hdr = build_http_req_header(method, path, host, port, jheaders, st->body_len, &hdr_req_len);
     if (!req_hdr) {
-        close(fd);
         json_object_put(meta);
-        return;
-    }
-
-    int off = snprintf(req_hdr, req_cap, "%s %s HTTP/1.1\r\nHost: %s:%s\r\n", method, path, host, port);
-    if (json_object_object_get_ex(meta, "headers", &jheaders) && json_object_is_type(jheaders, json_type_object)) {
-        json_object_object_foreach(jheaders, key, val_arr) {
-            if (strcasecmp(key, "Host") == 0 || strcasecmp(key, "Connection") == 0 ||
-                strcasecmp(key, "Content-Length") == 0 || strcasecmp(key, "Accept-Encoding") == 0) {
-                continue;
-            }
-            if (json_object_is_type(val_arr, json_type_array)) {
-                size_t arr_len = json_object_array_length(val_arr);
-                for (size_t i = 0; i < arr_len; i++) {
-                    const char *v = json_object_get_string(json_object_array_get_idx(val_arr, i));
-                    if (v && (size_t)off + strlen(key) + strlen(v) + 8 < req_cap) {
-                        off += snprintf(req_hdr + off, req_cap - (size_t)off, "%s: %s\r\n", key, v);
-                    }
-                }
-            }
-        }
-    }
-    if (st->body_len > 0) {
-        off += snprintf(req_hdr + off, req_cap - (size_t)off, "Content-Length: %zu\r\n", st->body_len);
-    }
-    off += snprintf(req_hdr + off, req_cap - (size_t)off, "Connection: close\r\n\r\n");
-
-    int send_rc = send_all_fd(fd, (const uint8_t *)req_hdr, (size_t)off);
-    free(req_hdr);
-    json_object_put(meta);
-
-    if (send_rc == 0 && st->body_len > 0) {
-        send_rc = send_all_fd(fd, st->body, st->body_len);
-    }
-    if (send_rc != 0) {
-        close(fd);
-        send_http_error(ws, tc, st->stream_id, 502, "Failed forwarding request to local LuCI");
         return;
     }
 
     uint8_t *raw = NULL;
     size_t raw_len = 0;
-    if (read_all_http_response(fd, &raw, &raw_len) != 0) {
-        close(fd);
-        send_http_error(ws, tc, st->stream_id, 502, "Failed reading response from local LuCI");
+    int ex_rc = local_http_exchange_once(use_tls, host, port, req_hdr, hdr_req_len, st->body, st->body_len, &raw, &raw_len);
+    free(req_hdr);
+
+    if (ex_rc == 0 && !use_tls) {
+        char redir_host[192], redir_port[16];
+        if (extract_loopback_https_redirect(raw, raw_len, redir_host, sizeof(redir_host), redir_port, sizeof(redir_port))) {
+            free(raw);
+            raw = NULL;
+            raw_len = 0;
+            size_t r_hdr_len = 0;
+            char *r_hdr = build_http_req_header(method, path, redir_host, redir_port, jheaders, st->body_len, &r_hdr_len);
+            if (r_hdr) {
+                ex_rc = local_http_exchange_once(true, redir_host, redir_port, r_hdr, r_hdr_len, st->body, st->body_len, &raw, &raw_len);
+                free(r_hdr);
+            } else {
+                ex_rc = -1;
+            }
+        }
+    }
+    json_object_put(meta);
+
+    if (ex_rc != 0 || !raw) {
+        free(raw);
+        send_http_error(ws, tc, st->stream_id, 502, "Local LuCI unreachable");
         return;
     }
-    close(fd);
 
     char *sep = strstr((char *)raw, "\r\n\r\n");
     if (!sep) {

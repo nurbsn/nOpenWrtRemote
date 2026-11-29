@@ -11,8 +11,15 @@ interface TunnelAttachment {
 const TOKEN_RE = /^[a-f0-9]{32,128}$/;
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const MAX_PENDING_FRAMES = 32;
+const MAX_PENDING_BYTES = 256 * 1024;
 
 export class TunnelRoomDO extends DurableObject {
+  private pending: Record<PeerRole, (string | ArrayBuffer)[]> = {
+    client: [],
+    router: [],
+  };
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -66,6 +73,17 @@ export class TunnelRoomDO extends DurableObject {
     const attachment: TunnelAttachment = { role };
     server.serializeAttachment(attachment);
 
+    if (this.pending[role].length > 0) {
+      for (const queued of this.pending[role]) {
+        try {
+          server.send(queued);
+        } catch {
+          break;
+        }
+      }
+      this.pending[role] = [];
+    }
+
     await this.ctx.storage.setAlarm(Date.now() + IDLE_TIMEOUT_MS);
 
     return new Response(null, { status: 101, webSocket: client });
@@ -77,9 +95,13 @@ export class TunnelRoomDO extends DurableObject {
 
     await this.ctx.storage.setAlarm(Date.now() + IDLE_TIMEOUT_MS);
 
+    const targetRole: PeerRole = sender.role === "client" ? "router" : "client";
+    let forwarded = false;
+
     for (const peer of this.ctx.getWebSockets()) {
       const peerAttachment = peer.deserializeAttachment() as TunnelAttachment | null;
-      if (peerAttachment && peerAttachment.role !== sender.role) {
+      if (peerAttachment && peerAttachment.role === targetRole) {
+        forwarded = true;
         try {
           peer.send(message);
         } catch {
@@ -87,10 +109,21 @@ export class TunnelRoomDO extends DurableObject {
         }
       }
     }
+
+    if (!forwarded) {
+      const queue = this.pending[targetRole];
+      const msgBytes = typeof message === "string" ? message.length : message.byteLength;
+      const queuedBytes = queue.reduce((acc, m) => acc + (typeof m === "string" ? m.length : m.byteLength), 0);
+      if (queue.length < MAX_PENDING_FRAMES && queuedBytes + msgBytes <= MAX_PENDING_BYTES) {
+        queue.push(message);
+      }
+    }
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
     const sender = ws.deserializeAttachment() as TunnelAttachment | null;
+    this.pending.client = [];
+    this.pending.router = [];
     for (const peer of this.ctx.getWebSockets()) {
       if (peer !== ws) {
         try {
@@ -113,6 +146,8 @@ export class TunnelRoomDO extends DurableObject {
   }
 
   async alarm(): Promise<void> {
+    this.pending.client = [];
+    this.pending.router = [];
     for (const ws of this.ctx.getWebSockets()) {
       try {
         ws.close(1000, "Tunnel idle timeout");

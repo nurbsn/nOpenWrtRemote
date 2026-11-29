@@ -18,6 +18,7 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly ConcurrentDictionary<uint, PendingHttpStream> _httpStreams = new();
     private readonly ConcurrentDictionary<uint, TaskCompletionSource<byte[]>> _ubusStreams = new();
+    private readonly TaskCompletionSource<bool> _readyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task _rxLoop;
     private readonly Task _pingLoop;
     private uint _nextStreamId;
@@ -207,7 +208,9 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
                     clientEphPub32: cEphPub,
                     routerEphPub32: routerEphPub);
 
-                return new TunnelSession(tunnelWs, crypto, sessionId);
+                var session = new TunnelSession(tunnelWs, crypto, sessionId);
+                await session.WaitForPeerReadyAsync(ct);
+                return session;
             }
 
             throw new TimeoutException("Przekroczono czas oczekiwania na odpowiedź tunnel_ack z routera.");
@@ -225,6 +228,10 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
         var pending = new PendingHttpStream();
         _httpStreams[streamId] = pending;
 
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(25));
+        CancellationToken linkedCt = timeoutCts.Token;
+
         try
         {
             var meta = new HttpRequestMeta
@@ -234,7 +241,7 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
                 Headers = request.Headers
             };
             byte[] metaBytes = JsonSerializer.SerializeToUtf8Bytes(meta);
-            await SendFrameAsync(new TunnelFrame(FrameType.HttpReqMeta, streamId, metaBytes), ct);
+            await SendFrameAsync(new TunnelFrame(FrameType.HttpReqMeta, streamId, metaBytes), linkedCt);
 
             const int chunkSize = 32 * 1024;
             int offset = 0;
@@ -242,13 +249,13 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
             {
                 int count = Math.Min(chunkSize, request.Body.Length - offset);
                 byte[] chunk = request.Body.AsSpan(offset, count).ToArray();
-                await SendFrameAsync(new TunnelFrame(FrameType.HttpReqBody, streamId, chunk), ct);
+                await SendFrameAsync(new TunnelFrame(FrameType.HttpReqBody, streamId, chunk), linkedCt);
                 offset += count;
             }
 
-            await SendFrameAsync(new TunnelFrame(FrameType.HttpReqEnd, streamId, []), ct);
+            await SendFrameAsync(new TunnelFrame(FrameType.HttpReqEnd, streamId, []), linkedCt);
 
-            using var reg = ct.Register(() => pending.Tcs.TrySetCanceled(ct));
+            using var reg = linkedCt.Register(() => pending.Tcs.TrySetCanceled(linkedCt));
             return await pending.Tcs.Task;
         }
         catch
@@ -264,10 +271,14 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
         var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         _ubusStreams[streamId] = tcs;
 
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(25));
+        CancellationToken linkedCt = timeoutCts.Token;
+
         try
         {
-            await SendFrameAsync(new TunnelFrame(FrameType.UbusReq, streamId, jsonRpcBody), ct);
-            using var reg = ct.Register(() => tcs.TrySetCanceled(ct));
+            await SendFrameAsync(new TunnelFrame(FrameType.UbusReq, streamId, jsonRpcBody), linkedCt);
+            using var reg = linkedCt.Register(() => tcs.TrySetCanceled(linkedCt));
             return await tcs.Task;
         }
         catch
@@ -277,12 +288,35 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
         }
     }
 
+    internal async Task WaitForPeerReadyAsync(CancellationToken ct)
+    {
+        using var readyCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        readyCts.CancelAfter(TimeSpan.FromSeconds(8));
+
+        while (!_readyTcs.Task.IsCompleted)
+        {
+            if (_tunnelWs.State != WebSocketState.Open)
+                throw new IOException("Tunel WebSocket został zamknięty zanim router dołączył do sesji.");
+
+            byte[] payload = new byte[8];
+            BinaryPrimitives.WriteInt64BigEndian(payload, Environment.TickCount64);
+            await SendFrameAsync(new TunnelFrame(FrameType.Ping, 0, payload), readyCts.Token);
+
+            var delayTask = Task.Delay(400, readyCts.Token);
+            var finished = await Task.WhenAny(_readyTcs.Task, delayTask);
+            if (finished == _readyTcs.Task)
+                await _readyTcs.Task;
+        }
+    }
+
     private async Task SendFrameAsync(TunnelFrame frame, CancellationToken ct)
     {
-        byte[] envelope = _crypto.Seal(frame.Encode());
+        byte[] raw = frame.Encode();
         await _txLock.WaitAsync(ct);
         try
         {
+            // Seal inside _txLock so AES-GCM sequence numbers always reach the WebSocket in strict order.
+            byte[] envelope = _crypto.Seal(raw);
             await _tunnelWs.SendAsync(envelope, WebSocketMessageType.Binary, true, ct);
         }
         finally
@@ -297,10 +331,10 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
         {
             while (!ct.IsCancellationRequested && _tunnelWs.State == WebSocketState.Open)
             {
+                await Task.Delay(TimeSpan.FromSeconds(20), ct);
                 byte[] payload = new byte[8];
                 BinaryPrimitives.WriteInt64BigEndian(payload, Environment.TickCount64);
                 await SendFrameAsync(new TunnelFrame(FrameType.Ping, 0, payload), ct);
-                await Task.Delay(TimeSpan.FromSeconds(20), ct);
             }
         }
         catch
@@ -338,6 +372,7 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
                     case FrameType.Pong when frame.Payload.Length == 8:
                         long sentTick = BinaryPrimitives.ReadInt64BigEndian(frame.Payload);
                         Volatile.Write(ref _latencyMs, (int)Math.Max(0, Environment.TickCount64 - sentTick));
+                        _readyTcs.TrySetResult(true);
                         break;
 
                     case FrameType.UbusRes:
@@ -385,6 +420,7 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
 
     private void FailPending(Exception ex)
     {
+        _readyTcs.TrySetException(ex);
         foreach (var kv in _httpStreams)
         {
             if (_httpStreams.TryRemove(kv.Key, out var st))

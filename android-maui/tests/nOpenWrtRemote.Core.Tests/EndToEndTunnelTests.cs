@@ -82,13 +82,20 @@ public sealed class EndToEndTunnelTests
         Assert.Equal(1, proxy.CacheMisses);
         Assert.Equal(1, proxy.CacheHits);
 
-        // 7. ubus JSON-RPC over E2EE tunnel
+        // 7. Concurrent HTTP asset loading through LocalLuciProxyServer must keep AES-GCM seq in strict order
+        var parallelTasks = Enumerable.Range(0, 16)
+            .Select(i => authedHttp.GetStringAsync($"{proxy.BaseUrl}/cgi-bin/luci?req={i}", cts.Token))
+            .ToArray();
+        string[] parallelBodies = await Task.WhenAll(parallelTasks);
+        Assert.All(parallelBodies, body => Assert.Contains("OpenWrt LuCI E2EE Mock", body));
+
+        // 8. ubus JSON-RPC over E2EE tunnel
         var telemetry = await UbusClient.FetchTelemetryAsync(session, ct: cts.Token);
         Assert.Equal("OpenWrt-Test-Router", telemetry.Hostname);
         Assert.Equal("24.10.0", telemetry.OpenWrtRelease);
         Assert.True(telemetry.WanUp);
 
-        // 8. Verify blind relay NEVER saw plaintext HTTP/LuCI/ubus strings inside tunnel traffic
+        // 9. Verify blind relay NEVER saw plaintext HTTP/LuCI/ubus strings inside tunnel traffic
         Assert.DoesNotContain(relay.ObservedTunnelFrames, bytes =>
         {
             string asAscii = Encoding.UTF8.GetString(bytes);

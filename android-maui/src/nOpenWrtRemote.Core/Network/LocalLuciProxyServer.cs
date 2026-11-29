@@ -172,7 +172,7 @@ public sealed class LocalLuciProxyServer : IAsyncDisposable
 
         var headers = new Dictionary<string, string[]>
         {
-            ["Set-Cookie"] = [$"{SessionCookieName}={_sessionCookieValue}; Path=/; HttpOnly; SameSite=Strict"],
+            ["Set-Cookie"] = [$"{SessionCookieName}={_sessionCookieValue}; Path=/; HttpOnly; SameSite=Lax"],
             ["Location"] = ["/cgi-bin/luci"],
             ["Cache-Control"] = ["no-store"]
         };
@@ -259,8 +259,12 @@ public sealed class LocalLuciProxyServer : IAsyncDisposable
             {
                 result[key] = vals.Select(loc =>
                 {
-                    if (Uri.TryCreate(loc, UriKind.Absolute, out var u))
+                    if ((loc.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                         loc.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) &&
+                        Uri.TryCreate(loc, UriKind.Absolute, out var u))
+                    {
                         return $"http://127.0.0.1:{Port}{u.PathAndQuery}";
+                    }
                     return loc;
                 }).ToArray();
                 continue;
@@ -423,11 +427,15 @@ public sealed class LocalLuciProxyServer : IAsyncDisposable
         string reason = statusCode switch
         {
             200 => "OK",
+            301 => "Moved Permanently",
             302 => "Found",
             304 => "Not Modified",
+            307 => "Temporary Redirect",
+            308 => "Permanent Redirect",
             400 => "Bad Request",
             403 => "Forbidden",
             404 => "Not Found",
+            500 => "Internal Server Error",
             502 => "Bad Gateway",
             _ => "OK"
         };

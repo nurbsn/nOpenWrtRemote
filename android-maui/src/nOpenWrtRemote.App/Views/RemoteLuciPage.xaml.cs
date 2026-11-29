@@ -11,6 +11,23 @@ public partial class RemoteLuciPage : ContentPage
         InitializeComponent();
         _vm = vm;
         BindingContext = vm;
+        LuciWebView.HandlerChanged += OnWebViewHandlerChanged;
+    }
+
+    private void OnWebViewHandlerChanged(object? sender, EventArgs e)
+    {
+#if ANDROID
+        if (LuciWebView.Handler?.PlatformView is Android.Webkit.WebView androidWebView)
+        {
+            androidWebView.Settings.JavaScriptEnabled = true;
+            androidWebView.Settings.DomStorageEnabled = true;
+            androidWebView.Settings.DatabaseEnabled = true;
+            androidWebView.Settings.LoadWithOverviewMode = true;
+            androidWebView.Settings.UseWideViewPort = true;
+            Android.Webkit.CookieManager.Instance?.SetAcceptCookie(true);
+            Android.Webkit.CookieManager.Instance?.SetAcceptThirdPartyCookies(androidWebView, true);
+        }
+#endif
     }
 
     protected override void OnAppearing()

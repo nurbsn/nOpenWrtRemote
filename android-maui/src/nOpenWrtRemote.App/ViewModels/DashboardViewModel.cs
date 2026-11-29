@@ -52,7 +52,9 @@ public partial class DashboardViewModel : ObservableObject
             WanStatus = snap.WanUp ? $"Połączono ({snap.WanIp})" : "Rozłączono";
             ClientsCount = snap.ConnectedDevicesCount.ToString();
             LatencyText = $"{snap.LatencyMs} ms";
-            StatusBanner = $"E2EE AES-256-GCM • {snap.Hostname}";
+            StatusBanner = Model == "-"
+                ? "Tunel E2EE aktywny • Otwórz pełne LuCI"
+                : $"E2EE AES-256-GCM • {snap.Hostname}";
         }
         catch (Exception ex)
         {
