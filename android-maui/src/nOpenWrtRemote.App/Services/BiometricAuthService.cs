@@ -8,18 +8,21 @@ namespace nOpenWrtRemote.App.Services;
 
 public sealed class BiometricAuthService
 {
-    public Task<bool> AuthenticateAsync(string title, string subtitle)
+    public async Task<bool> AuthenticateAsync(string title, string subtitle)
     {
 #if ANDROID
+        // Yield past any in-flight FragmentManager transaction (e.g. ShellSectionRenderer.onCreateView)
+        await Task.Delay(150);
+
         var activity = Platform.CurrentActivity as FragmentActivity;
         if (activity is null)
-            return Task.FromResult(true);
+            return true;
 
         var manager = BiometricManager.From(activity);
         int authenticators = BiometricManager.Authenticators.BiometricWeak |
                              BiometricManager.Authenticators.DeviceCredential;
         if (manager.CanAuthenticate(authenticators) != BiometricManager.BiometricSuccess)
-            return Task.FromResult(true);
+            return true;
 
         var tcs = new TaskCompletionSource<bool>();
         var executor = ContextCompat.GetMainExecutor(activity);
@@ -31,10 +34,21 @@ public sealed class BiometricAuthService
             .SetAllowedAuthenticators(authenticators)
             .Build();
 
-        MainThread.BeginInvokeOnMainThread(() => prompt.Authenticate(info));
-        return tcs.Task;
+        new Android.OS.Handler(Android.OS.Looper.MainLooper!).Post(() =>
+        {
+            try
+            {
+                prompt.Authenticate(info);
+            }
+            catch
+            {
+                tcs.TrySetResult(false);
+            }
+        });
+        return await tcs.Task;
 #else
-        return Task.FromResult(true);
+        await Task.CompletedTask;
+        return true;
 #endif
     }
 
