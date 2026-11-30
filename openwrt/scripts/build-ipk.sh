@@ -40,6 +40,12 @@ for sdk_tag in "${TARGETS[@]}"; do
     bash -lc '
       set -euo pipefail
       if [ -x ./setup.sh ]; then ./setup.sh; fi
+      cp feeds.conf.default feeds.conf
+      sed -i \
+        -e 's|https://git.openwrt.org/openwrt/openwrt.git|https://github.com/openwrt/openwrt.git|g' \
+        -e 's|https://git.openwrt.org/feed/packages.git|https://github.com/openwrt/packages.git|g' \
+        -e 's|https://git.openwrt.org/project/luci.git|https://github.com/openwrt/luci.git|g' \
+        feeds.conf
       ./scripts/feeds update base packages luci
       ./scripts/feeds install libmbedtls json-c ca-bundle luci-base
       mkdir -p dl package/custom/nopenwrtremote/src package/custom/luci-app-nopenwrtremote
@@ -48,8 +54,8 @@ for sdk_tag in "${TARGETS[@]}"; do
       cp -a /src/openwrt/agent/. package/custom/nopenwrtremote/src/
       cp -a /src/openwrt/luci-app-nopenwrtremote/. package/custom/luci-app-nopenwrtremote/
       make defconfig
-      make package/custom/nopenwrtremote/compile V=s
-      make package/custom/luci-app-nopenwrtremote/compile V=s
+      make package/custom/nopenwrtremote/compile -j"$(nproc)" || make package/custom/nopenwrtremote/compile -j1 V=s
+      make package/custom/luci-app-nopenwrtremote/compile -j"$(nproc)" || make package/custom/luci-app-nopenwrtremote/compile -j1 V=s
       find bin -name "*nopenwrtremote*.ipk" -exec cp {} /out/ \;
       ls -lh /out/
     '
