@@ -16,11 +16,13 @@ public partial class RouterListViewModel : ObservableObject
     public RouterListViewModel(
         RouterStoreService store,
         ConnectionManager connectionManager,
-        BiometricAuthService biometric)
+        BiometricAuthService biometric,
+        LocalizationService loc)
     {
         _store = store;
         _connectionManager = connectionManager;
         _biometric = biometric;
+        Loc = loc;
 
         DeepLinkInbox.ConnectUriReceived += _ =>
         {
@@ -32,6 +34,8 @@ public partial class RouterListViewModel : ObservableObject
             });
         };
     }
+
+    public LocalizationService Loc { get; }
 
     private static void LogInfo(string message)
     {

@@ -16,24 +16,47 @@
         </Grid>
       </Border>
 
-      <Button Text="Otwórz pełne LuCI (E2EE)"
+      <Button Text="{Binding Loc[OpenFullLuciBtn]}"
               BackgroundColor="#38BDF8" TextColor="#0B1120" FontAttributes="Bold" FontSize="16"
               HeightRequest="54" CornerRadius="14"
               Command="{Binding OpenFullLuciCommand}" />
 
-      <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="16">
+      <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="14"
+              IsVisible="{Binding ShowCredentialsForm}">
         <VerticalStackLayout Spacing="8">
-          <Label Text="System OpenWrt" FontSize="15" FontAttributes="Bold" TextColor="White" />
-          <Label Text="{Binding Model, StringFormat='Model: {0}'}" TextColor="#CBD5E1" />
-          <Label Text="{Binding Release, StringFormat='Wersja: {0}'}" TextColor="#CBD5E1" />
-          <Label Text="{Binding Uptime, StringFormat='Czas pracy: {0}'}" TextColor="#CBD5E1" />
-          <Label Text="{Binding Load, StringFormat='Obciążenie CPU (1m / 5m): {0}'}" TextColor="#CBD5E1" />
+          <Label Text="{Binding Loc[LuciCredsTitle]}" FontSize="15" FontAttributes="Bold" TextColor="White" />
+          <Label Text="{Binding Loc[LuciCredsMissingHint]}" FontSize="12" TextColor="#94A3B8"
+                 IsVisible="{Binding HasSavedLuciPassword, Converter={StaticResource InvertedBoolConverter}}" />
+          <Label Text="{Binding Loc[LuciCredsSavedHint]}" FontSize="12" TextColor="#4ADE80"
+                 IsVisible="{Binding HasSavedLuciPassword}" />
+          <Entry Text="{Binding LuciUsername}" Placeholder="{Binding Loc[LuciUserPlaceholder]}"
+                 BackgroundColor="#0B1120" TextColor="White" />
+          <Entry Text="{Binding LuciPassword}" Placeholder="{Binding Loc[LuciPassPlaceholder]}"
+                 IsPassword="True" BackgroundColor="#0B1120" TextColor="White" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Button Grid.Column="0" Text="{Binding Loc[SaveCredsBtn]}" BackgroundColor="#0284C7" TextColor="White" CornerRadius="10"
+                    Command="{Binding SaveLuciCredentialsCommand}" />
+            <Button Grid.Column="1" Text="{Binding Loc[ClearCredsBtn]}" BackgroundColor="#1E293B" TextColor="#F87171" CornerRadius="10"
+                    IsVisible="{Binding HasSavedLuciPassword}"
+                    Command="{Binding ClearLuciCredentialsCommand}" />
+          </Grid>
+          <Label Text="{Binding CredentialsMessage}" TextColor="#FBBF24" FontSize="12" />
         </VerticalStackLayout>
       </Border>
 
       <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="16">
         <VerticalStackLayout Spacing="8">
-          <Label Text="Pamięć RAM" FontSize="15" FontAttributes="Bold" TextColor="White" />
+          <Label Text="{Binding Loc[SystemSection]}" FontSize="15" FontAttributes="Bold" TextColor="White" />
+          <Label Text="{Binding Model, StringFormat='Model: {0}'}" TextColor="#CBD5E1" />
+          <Label Text="{Binding Release, StringFormat='OpenWrt: {0}'}" TextColor="#CBD5E1" />
+          <Label Text="{Binding Uptime, StringFormat='Uptime: {0}'}" TextColor="#CBD5E1" />
+          <Label Text="{Binding Load, StringFormat='CPU (1m / 5m): {0}'}" TextColor="#CBD5E1" />
+        </VerticalStackLayout>
+      </Border>
+
+      <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="16">
+        <VerticalStackLayout Spacing="8">
+          <Label Text="{Binding Loc[RamSection]}" FontSize="15" FontAttributes="Bold" TextColor="White" />
           <Label Text="{Binding RamSummary}" TextColor="#CBD5E1" />
           <ProgressBar Progress="{Binding RamProgress}" ProgressColor="#38BDF8" />
         </VerticalStackLayout>
@@ -41,16 +64,18 @@
 
       <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="16">
         <VerticalStackLayout Spacing="8">
-          <Label Text="Sieć WAN i klienci" FontSize="15" FontAttributes="Bold" TextColor="White" />
-          <Label Text="{Binding WanStatus, StringFormat='WAN: {0}'}" TextColor="#CBD5E1" />
-          <Label Text="{Binding ClientsCount, StringFormat='Znane hosty / klienci: {0}'}" TextColor="#CBD5E1" />
+          <Label Text="{Binding Loc[WanSection]}" FontSize="15" FontAttributes="Bold" TextColor="White" />
+          <Label Text="{Binding WanStatus}" TextColor="#CBD5E1" />
+          <Label Text="{Binding ClientsCount, StringFormat='Clients: {0}'}" TextColor="#CBD5E1" />
         </VerticalStackLayout>
       </Border>
 
-      <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-        <Button Grid.Column="0" Text="Odśwież ubus" BackgroundColor="#1E293B" TextColor="White" CornerRadius="12"
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+        <Button Grid.Column="0" Text="{Binding Loc[RefreshUbusBtn]}" BackgroundColor="#1E293B" TextColor="White" CornerRadius="12" FontSize="12"
                 Command="{Binding LoadTelemetryCommand}" />
-        <Button Grid.Column="1" Text="Rozłącz tunel" BackgroundColor="#7F1D1D" TextColor="White" CornerRadius="12"
+        <Button Grid.Column="1" Text="{Binding Loc[EditCredsBtn]}" BackgroundColor="#1E293B" TextColor="#38BDF8" CornerRadius="12" FontSize="12"
+                Command="{Binding ToggleCredentialsFormCommand}" />
+        <Button Grid.Column="2" Text="{Binding Loc[DisconnectBtn]}" BackgroundColor="#7F1D1D" TextColor="White" CornerRadius="12" FontSize="12"
                 Command="{Binding DisconnectCommand}" />
       </Grid>
 

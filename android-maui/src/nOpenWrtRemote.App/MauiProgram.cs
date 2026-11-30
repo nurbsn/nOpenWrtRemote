@@ -18,6 +18,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<RouterStoreService>();
         builder.Services.AddSingleton<ConnectionManager>();
         builder.Services.AddSingleton<BiometricAuthService>();
+        builder.Services.AddSingleton<LocalizationService>();
 
         builder.Services.AddTransient<RouterListViewModel>();
         builder.Services.AddTransient<PairRouterViewModel>();

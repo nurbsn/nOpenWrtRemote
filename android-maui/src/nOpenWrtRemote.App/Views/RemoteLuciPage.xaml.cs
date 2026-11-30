@@ -12,12 +12,46 @@ public partial class RemoteLuciPage : ContentPage
         _vm = vm;
         BindingContext = vm;
         LuciWebView.HandlerChanged += OnWebViewHandlerChanged;
-        LuciWebView.Navigated += (_, e) =>
+        LuciWebView.Navigated += async (_, e) =>
         {
 #if ANDROID
             Android.Util.Log.Info("NORT", $"WebView Navigated: result={e.Result} url={e.Url}");
 #endif
+            if (e.Result == WebNavigationResult.Success &&
+                !string.IsNullOrEmpty(e.Url) &&
+                e.Url.Contains("/cgi-bin/luci", StringComparison.OrdinalIgnoreCase))
+            {
+                await TryAutofillLuciLoginAsync();
+            }
         };
+    }
+
+    private async Task TryAutofillLuciLoginAsync()
+    {
+        try
+        {
+            var (user, pwd) = await _vm.GetSavedCredentialsAsync();
+            if (string.IsNullOrEmpty(pwd))
+                return;
+
+            string userJson = System.Text.Json.JsonSerializer.Serialize(user);
+            string pwdJson = System.Text.Json.JsonSerializer.Serialize(pwd);
+            string js = $$"""
+                (function() {
+                    var u = document.querySelector('input[name="luci_username"]');
+                    var p = document.querySelector('input[name="luci_password"]');
+                    if (u && p && !p.value) {
+                        u.value = {{userJson}};
+                        p.value = {{pwdJson}};
+                    }
+                })();
+                """;
+            await LuciWebView.EvaluateJavaScriptAsync(js);
+        }
+        catch
+        {
+            // Ignore transient WebView JS evaluation errors
+        }
     }
 
     private void OnWebViewHandlerChanged(object? sender, EventArgs e)

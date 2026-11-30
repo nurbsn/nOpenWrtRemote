@@ -38,9 +38,36 @@ public sealed class RouterStoreService
     public async Task RemoveRouterAsync(string routerId)
     {
         var list = await LoadRoutersAsync();
+        var removed = list.Where(r => r.Id == routerId).ToList();
         list.RemoveAll(r => r.Id == routerId);
         await SaveRoutersAsync(list);
+        foreach (var r in removed)
+        {
+            if (!string.IsNullOrWhiteSpace(r.RouterPubHex))
+                SecureStorage.Default.Remove(GetPwdKey(r.RouterPubHex));
+        }
     }
+
+    public async Task<string?> GetLuciPasswordAsync(string routerPubHex)
+    {
+        if (string.IsNullOrWhiteSpace(routerPubHex))
+            return null;
+        return await SecureStorage.Default.GetAsync(GetPwdKey(routerPubHex));
+    }
+
+    public async Task SetLuciPasswordAsync(string routerPubHex, string? password)
+    {
+        if (string.IsNullOrWhiteSpace(routerPubHex))
+            return;
+        string key = GetPwdKey(routerPubHex);
+        if (string.IsNullOrEmpty(password))
+            SecureStorage.Default.Remove(key);
+        else
+            await SecureStorage.Default.SetAsync(key, password);
+    }
+
+    private static string GetPwdKey(string routerPubHex) =>
+        $"nort_luci_pwd_{routerPubHex.Trim().ToLowerInvariant()}";
 
     public bool BiometricEnabled
     {

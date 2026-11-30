@@ -13,16 +13,27 @@ public partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(
         IdentityService identity,
         RouterStoreService store,
-        ConnectionManager connectionManager)
+        ConnectionManager connectionManager,
+        LocalizationService loc)
     {
         _identity = identity;
         _store = store;
         _connectionManager = connectionManager;
+        Loc = loc;
+        _selectedLanguage = loc.AvailableLanguages.FirstOrDefault(l => l.Code == loc.CurrentLanguage)
+                            ?? loc.AvailableLanguages[0];
+        _customTranslationInput = loc.ExportSavedCustomOrTemplateJson();
     }
 
-    [ObservableProperty] private string _deviceNpub = "Ładowanie...";
+    public LocalizationService Loc { get; }
+
+    public IReadOnlyList<LanguageOption> Languages => Loc.AvailableLanguages;
+
+    [ObservableProperty] private string _deviceNpub = "...";
     [ObservableProperty] private string _defaultRelay = "wss://relay.gfmm.eu";
     [ObservableProperty] private bool _biometricEnabled;
+    [ObservableProperty] private LanguageOption _selectedLanguage;
+    [ObservableProperty] private string _customTranslationInput = string.Empty;
     [ObservableProperty] private string _infoMessage = string.Empty;
 
     public async Task LoadAsync()
@@ -30,6 +41,8 @@ public partial class SettingsViewModel : ObservableObject
         DeviceNpub = await _identity.GetNpubAsync();
         DefaultRelay = _store.DefaultRelay;
         BiometricEnabled = _store.BiometricEnabled;
+        SelectedLanguage = Loc.AvailableLanguages.FirstOrDefault(l => l.Code == Loc.CurrentLanguage)
+                           ?? Loc.AvailableLanguages[0];
     }
 
     partial void OnBiometricEnabledChanged(bool value)
@@ -37,11 +50,51 @@ public partial class SettingsViewModel : ObservableObject
         _store.BiometricEnabled = value;
     }
 
+    partial void OnSelectedLanguageChanged(LanguageOption value)
+    {
+        if (value is not null && Loc.CurrentLanguage != value.Code)
+        {
+            Loc.CurrentLanguage = value.Code;
+            InfoMessage = $"{Loc["LanguageSection"]}: {value.DisplayName}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task CopyTranslationTemplateAsync()
+    {
+        string tpl = Loc.ExportTemplateJson();
+        await Clipboard.Default.SetTextAsync(tpl);
+        CustomTranslationInput = tpl;
+        InfoMessage = "Skopiowano szablon EN do schowka.";
+    }
+
+    [RelayCommand]
+    private async Task OpenGoogleTranslateAsync()
+    {
+        string url = Loc.BuildGoogleTranslateUrl("auto");
+        await Browser.Default.OpenAsync(url, BrowserLaunchMode.SystemPreferred);
+    }
+
+    [RelayCommand]
+    private void ApplyCustomTranslation()
+    {
+        try
+        {
+            int count = Loc.ImportCustomTranslation(CustomTranslationInput);
+            SelectedLanguage = Loc.AvailableLanguages.First(l => l.Code == "custom");
+            InfoMessage = $"Zastosowano własne tłumaczenie ({count} kluczy).";
+        }
+        catch (Exception ex)
+        {
+            InfoMessage = ex.Message;
+        }
+    }
+
     [RelayCommand]
     private async Task SaveRelayAsync()
     {
         _store.DefaultRelay = DefaultRelay;
-        InfoMessage = "Zapisano domyślny relay Nostr.";
+        InfoMessage = "OK";
         await Task.CompletedTask;
     }
 
@@ -49,14 +102,14 @@ public partial class SettingsViewModel : ObservableObject
     private async Task CopyNpubAsync()
     {
         await Clipboard.Default.SetTextAsync(DeviceNpub);
-        InfoMessage = "Skopiowano npub urządzenia do schowka.";
+        InfoMessage = "npub copied";
     }
 
     [RelayCommand]
     private void ClearLuciCache()
     {
         _connectionManager.ActiveProxy?.ClearCache();
-        InfoMessage = "Wyczyszczono pamięć podręczną /luci-static/*.";
+        InfoMessage = "Cache cleared";
     }
 
     [RelayCommand]

@@ -12,11 +12,15 @@ public partial class PairRouterViewModel : ObservableObject
     private readonly IdentityService _identity;
     private readonly RouterStoreService _store;
 
-    public PairRouterViewModel(IdentityService identity, RouterStoreService store)
+    public PairRouterViewModel(IdentityService identity, RouterStoreService store, LocalizationService loc)
     {
         _identity = identity;
         _store = store;
+        Loc = loc;
+        _statusMessage = loc["PairPrompt"];
     }
+
+    public LocalizationService Loc { get; }
 
     [ObservableProperty]
     private string _manualUri = string.Empty;

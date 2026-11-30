@@ -9,22 +9,22 @@
              BackgroundColor="#0B1120">
 
   <ContentPage.ToolbarItems>
-    <ToolbarItem Text="Ustawienia" Command="{Binding GoToSettingsCommand}" />
+    <ToolbarItem Text="{Binding Loc[ToolbarSettings]}" Command="{Binding GoToSettingsCommand}" />
   </ContentPage.ToolbarItems>
 
   <Grid RowDefinitions="Auto,*,Auto" Padding="16" RowSpacing="12">
     <Border Grid.Row="0" BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 12" Padding="14">
       <VerticalStackLayout Spacing="4">
-        <Label Text="Zero-Knowledge E2EE • Protokół NORT-1" FontSize="12" TextColor="#38BDF8" FontAttributes="Bold" />
-        <Label Text="Zdalne zarządzanie OpenWrt i pełnym LuCI bez otwierania portów WAN (Nostr + AES-256-GCM)."
+        <Label Text="{Binding Loc[HeaderSubtitle]}" FontSize="12" TextColor="#38BDF8" FontAttributes="Bold" />
+        <Label Text="{Binding Loc[HeaderDesc]}"
                FontSize="13" TextColor="#94A3B8" />
       </VerticalStackLayout>
     </Border>
 
     <VerticalStackLayout Grid.Row="1" VerticalOptions="Center" HorizontalOptions="Center" Spacing="12"
                          IsVisible="{Binding HasRouters, Converter={StaticResource InvertedBoolConverter}}">
-      <Label Text="Brak sparowanych routerów" FontSize="18" FontAttributes="Bold" TextColor="White" HorizontalTextAlignment="Center" />
-      <Label Text="Zainstaluj pakiet nopenwrtremote + luci-app-nopenwrtremote na routerze i zeskanuj kod QR w LuCI."
+      <Label Text="{Binding Loc[NoRoutersTitle]}" FontSize="18" FontAttributes="Bold" TextColor="White" HorizontalTextAlignment="Center" />
+      <Label Text="{Binding Loc[NoRoutersDesc]}"
              FontSize="14" TextColor="#94A3B8" HorizontalTextAlignment="Center" />
     </VerticalStackLayout>
 
@@ -39,11 +39,11 @@
               </Border>
               <Label Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding RouterNpub}" FontSize="11" TextColor="#94A3B8" LineBreakMode="MiddleTruncation" />
               <HorizontalStackLayout Grid.Row="2" Grid.ColumnSpan="2" Spacing="10" Margin="0,6,0,0">
-                <Button Text="Połącz (tunel E2EE)"
+                <Button Text="{Binding Source={RelativeSource AncestorType={x:Type vm:RouterListViewModel}}, Path=Loc[ConnectBtn]}"
                         BackgroundColor="#0284C7" TextColor="White" CornerRadius="10"
                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RouterListViewModel}}, Path=ConnectCommand}"
                         CommandParameter="{Binding .}" />
-                <Button Text="Usuń"
+                <Button Text="{Binding Source={RelativeSource AncestorType={x:Type vm:RouterListViewModel}}, Path=Loc[DeleteBtn]}"
                         BackgroundColor="#1E293B" TextColor="#F87171" CornerRadius="10"
                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RouterListViewModel}}, Path=RemoveCommand}"
                         CommandParameter="{Binding .}" />
@@ -57,7 +57,7 @@
     <VerticalStackLayout Grid.Row="2" Spacing="8">
       <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Color="#38BDF8" />
       <Label Text="{Binding StatusMessage}" TextColor="#38BDF8" FontSize="13" HorizontalTextAlignment="Center" />
-      <Button Text="+ Sparuj router (Kod QR / Link)"
+      <Button Text="{Binding Loc[PairBtn]}"
               BackgroundColor="#38BDF8" TextColor="#0B1120" FontAttributes="Bold" HeightRequest="50" CornerRadius="12"
               Command="{Binding GoToPairCommand}" />
     </VerticalStackLayout>

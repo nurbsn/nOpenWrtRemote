@@ -5,7 +5,7 @@
              xmlns:vm="clr-namespace:nOpenWrtRemote.App.ViewModels"
              x:Class="nOpenWrtRemote.App.Views.PairRouterPage"
              x:DataType="vm:PairRouterViewModel"
-             Title="Parowanie routera"
+             Title="{Binding Loc[PairPageTitle]}"
              BackgroundColor="#0B1120">
 
   <ScrollView>
@@ -20,14 +20,14 @@
       <Label Text="{Binding StatusMessage}" TextColor="#38BDF8" FontSize="13" />
       <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Color="#38BDF8" />
 
-      <Label Text="Nazwa tego urządzenia (widoczna w LuCI):" TextColor="#CBD5E1" FontSize="13" />
-      <Entry Text="{Binding DeviceName}" BackgroundColor="#111A2E" TextColor="White" Placeholder="np. Pixel 9" />
+      <Label Text="{Binding Loc[PairDeviceLabel]}" TextColor="#CBD5E1" FontSize="13" />
+      <Entry Text="{Binding DeviceName}" BackgroundColor="#111A2E" TextColor="White" Placeholder="{Binding Loc[PairDevicePlaceholder]}" />
 
-      <Label Text="Lub wklej URI parowania (nopenwrt://pair?...):" TextColor="#CBD5E1" FontSize="13" />
+      <Label Text="{Binding Loc[PairManualLabel]}" TextColor="#CBD5E1" FontSize="13" />
       <Editor Text="{Binding ManualUri}" HeightRequest="90" BackgroundColor="#111A2E" TextColor="White"
               Placeholder="nopenwrt://pair?v=1&amp;npub=..." />
 
-      <Button Text="Sparuj ręcznie"
+      <Button Text="{Binding Loc[PairManualBtn]}"
               BackgroundColor="#0284C7" TextColor="White" HeightRequest="48" CornerRadius="12"
               Command="{Binding PairManualCommand}" />
     </VerticalStackLayout>

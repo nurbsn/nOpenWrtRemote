@@ -4,7 +4,7 @@
              xmlns:vm="clr-namespace:nOpenWrtRemote.App.ViewModels"
              x:Class="nOpenWrtRemote.App.Views.RemoteLuciPage"
              x:DataType="vm:RemoteLuciViewModel"
-             Title="Pełne LuCI (E2EE)"
+             Title="{Binding Loc[LuciPageTitle]}"
              BackgroundColor="#0B1120">
 
   <Grid RowDefinitions="Auto,*">
@@ -13,9 +13,9 @@
         <Label Text="{Binding TunnelBadge}" TextColor="#4ADE80" FontSize="11" FontAttributes="Bold" />
       </Border>
       <Label Grid.Column="1" Text="{Binding CacheStats}" TextColor="#94A3B8" FontSize="11" VerticalOptions="Center" />
-      <Button Grid.Column="2" Text="Odśwież" FontSize="12" Padding="10,4" BackgroundColor="#1E293B" TextColor="White"
+      <Button Grid.Column="2" Text="{Binding Loc[ReloadBtn]}" FontSize="12" Padding="10,4" BackgroundColor="#1E293B" TextColor="White"
               Clicked="OnReloadClicked" />
-      <Button Grid.Column="3" Text="Pulpit" FontSize="12" Padding="10,4" BackgroundColor="#0284C7" TextColor="White"
+      <Button Grid.Column="3" Text="{Binding Loc[DashboardBtn]}" FontSize="12" Padding="10,4" BackgroundColor="#0284C7" TextColor="White"
               Command="{Binding BackToDashboardCommand}" />
     </Grid>
 
