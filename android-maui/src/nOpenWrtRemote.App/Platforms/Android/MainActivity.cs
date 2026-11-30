@@ -16,6 +16,11 @@ namespace nOpenWrtRemote.App;
     Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable],
     DataScheme = "nopenwrt",
     DataHost = "pair")]
+[IntentFilter(
+    [Intent.ActionView],
+    Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable],
+    DataScheme = "nopenwrt",
+    DataHost = "connect")]
 public class MainActivity : MauiAppCompatActivity
 {
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -33,9 +38,16 @@ public class MainActivity : MauiAppCompatActivity
     private static void HandleDeepLink(Intent? intent)
     {
         string? data = intent?.DataString;
-        if (!string.IsNullOrWhiteSpace(data) && data.StartsWith("nopenwrt://pair", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(data))
+            return;
+
+        if (data.StartsWith("nopenwrt://pair", StringComparison.OrdinalIgnoreCase))
         {
             DeepLinkInbox.SetPendingPairUri(data);
+        }
+        else if (data.StartsWith("nopenwrt://connect", StringComparison.OrdinalIgnoreCase))
+        {
+            DeepLinkInbox.SetPendingConnectUri(data);
         }
     }
 }

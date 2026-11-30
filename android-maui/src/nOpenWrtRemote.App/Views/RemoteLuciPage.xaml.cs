@@ -12,6 +12,12 @@ public partial class RemoteLuciPage : ContentPage
         _vm = vm;
         BindingContext = vm;
         LuciWebView.HandlerChanged += OnWebViewHandlerChanged;
+        LuciWebView.Navigated += (_, e) =>
+        {
+#if ANDROID
+            Android.Util.Log.Info("NORT", $"WebView Navigated: result={e.Result} url={e.Url}");
+#endif
+        };
     }
 
     private void OnWebViewHandlerChanged(object? sender, EventArgs e)
@@ -34,6 +40,9 @@ public partial class RemoteLuciPage : ContentPage
     {
         base.OnAppearing();
         _vm.RefreshState();
+#if ANDROID
+        Android.Util.Log.Info("NORT", $"RemoteLuciPage OnAppearing: badge={_vm.TunnelBadge} entry={_vm.EntryUrl}");
+#endif
         LuciWebView.Source = _vm.EntryUrl;
     }
 

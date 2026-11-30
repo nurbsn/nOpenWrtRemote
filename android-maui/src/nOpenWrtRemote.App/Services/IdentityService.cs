@@ -5,7 +5,9 @@ namespace nOpenWrtRemote.App.Services;
 public static class DeepLinkInbox
 {
     private static string? _pendingPairUri;
+    private static string? _pendingConnectUri;
     public static event Action<string>? PairUriReceived;
+    public static event Action<string>? ConnectUriReceived;
 
     public static void SetPendingPairUri(string uri)
     {
@@ -17,6 +19,19 @@ public static class DeepLinkInbox
     {
         string? val = _pendingPairUri;
         _pendingPairUri = null;
+        return val;
+    }
+
+    public static void SetPendingConnectUri(string uri)
+    {
+        _pendingConnectUri = uri;
+        ConnectUriReceived?.Invoke(uri);
+    }
+
+    public static string? ConsumePendingConnectUri()
+    {
+        string? val = _pendingConnectUri;
+        _pendingConnectUri = null;
         return val;
     }
 }

@@ -12,7 +12,7 @@ int nort_tunnel_start_session(
     nort_tunnel_crypto_t *tc,
     const char *local_target,
     bool allow_full_luci,
-    volatile const bool *shutdown_flag,
+    volatile const bool *running_flag,
     nort_tunnel_done_cb on_done,
     void *user_data
 );

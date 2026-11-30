@@ -357,7 +357,10 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
                 {
                     res = await _tunnelWs.ReceiveAsync(buf, ct);
                     if (res.MessageType == WebSocketMessageType.Close)
+                    {
+                        FailPending(new IOException($"Tunnel closed ({res.CloseStatus}: {res.CloseStatusDescription})."));
                         return;
+                    }
                     ms.Write(buf, 0, res.Count);
                 } while (!res.EndOfMessage);
 

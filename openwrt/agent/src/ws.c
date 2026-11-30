@@ -20,6 +20,9 @@
 #include <mbedtls/entropy.h>
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/ssl.h>
+#ifndef MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET
+#define MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET (-0x7B00)
+#endif
 #include <mbedtls/x509_crt.h>
 
 struct nort_ws {
@@ -125,7 +128,8 @@ static int ws_raw_write(nort_ws_t *ws, const uint8_t *data, size_t len) {
         int n;
         if (ws->use_tls) {
             n = mbedtls_ssl_write(&ws->ssl, data + sent, len - sent);
-            if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+            if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE ||
+                n == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) continue;
             if (n <= 0) return -1;
         } else {
             ssize_t sn = send(ws->fd, data + sent, len - sent, 0);
@@ -149,7 +153,8 @@ static int ws_raw_read_exact(nort_ws_t *ws, uint8_t *buf, size_t len, int timeou
         int n;
         if (ws->use_tls) {
             n = mbedtls_ssl_read(&ws->ssl, buf + got, len - got);
-            if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+            if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE ||
+                n == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) continue;
             if (n <= 0) return -1;
         } else {
             ssize_t rn = recv(ws->fd, buf + got, len - got, 0);
@@ -223,7 +228,8 @@ int nort_ws_connect(const char *url, int timeout_ms, nort_ws_t **out_ws) {
 
         int hrc;
         while ((hrc = mbedtls_ssl_handshake(&ws->ssl)) != 0) {
-            if (hrc != MBEDTLS_ERR_SSL_WANT_READ && hrc != MBEDTLS_ERR_SSL_WANT_WRITE) {
+            if (hrc != MBEDTLS_ERR_SSL_WANT_READ && hrc != MBEDTLS_ERR_SSL_WANT_WRITE &&
+                hrc != MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) {
                 nort_ws_close(ws);
                 return -1;
             }

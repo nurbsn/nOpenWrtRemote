@@ -10,6 +10,9 @@
 #include <mbedtls/entropy.h>
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/ssl.h>
+#ifndef MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET
+#define MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET (-0x7B00)
+#endif
 #include <netdb.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,7 +47,7 @@ typedef struct {
     nort_tunnel_crypto_t *tc;
     char *local_target;
     bool allow_full_luci;
-    volatile const bool *shutdown_flag;
+    volatile const bool *running_flag;
     nort_tunnel_done_cb on_done;
     void *user_data;
 } tunnel_ctx_t;
@@ -116,7 +119,8 @@ static int ssl_write_all(mbedtls_ssl_context *ssl, const uint8_t *buf, size_t le
     size_t off = 0;
     while (off < len) {
         int n = mbedtls_ssl_write(ssl, buf + off, len - off);
-        if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+        if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE ||
+            n == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) continue;
         if (n <= 0) return -1;
         off += (size_t)n;
     }
@@ -141,7 +145,8 @@ static int read_all_ssl_response(mbedtls_ssl_context *ssl, uint8_t **out_raw, si
             buf = next;
         }
         int n = mbedtls_ssl_read(ssl, buf + len, cap - len - 1);
-        if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+        if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE ||
+            n == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) continue;
         if (n == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || n == 0) break;
         if (n < 0) {
             if (len > 0) break;
@@ -244,6 +249,7 @@ static int decode_chunked_body(const uint8_t *in, size_t in_len, uint8_t **out_b
         out_pos += chunk_sz;
         pos += chunk_sz;
         if (pos + 2 <= in_len && in[pos] == '\r' && in[pos + 1] == '\n') pos += 2;
+        else if (pos < in_len && in[pos] == '\n') pos += 1;
     }
 
     *out_body = out;
@@ -335,7 +341,8 @@ static int local_http_exchange_once(
             mbedtls_ssl_set_bio(&ssl, &fd, local_bio_send, local_bio_recv, NULL);
             int hrc;
             while ((hrc = mbedtls_ssl_handshake(&ssl)) != 0) {
-                if (hrc != MBEDTLS_ERR_SSL_WANT_READ && hrc != MBEDTLS_ERR_SSL_WANT_WRITE) break;
+                if (hrc != MBEDTLS_ERR_SSL_WANT_READ && hrc != MBEDTLS_ERR_SSL_WANT_WRITE &&
+                    hrc != MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) break;
             }
             if (hrc == 0 &&
                 ssl_write_all(&ssl, (const uint8_t *)req_hdr, req_hdr_len) == 0 &&
@@ -669,7 +676,7 @@ static void *tunnel_thread_fn(void *arg) {
         pending_stream_t streams[MAX_PENDING_STREAMS];
         memset(streams, 0, sizeof(streams));
 
-        while (!*(ctx->shutdown_flag)) {
+        while (!ctx->running_flag || *(ctx->running_flag)) {
             uint8_t opcode = 0;
             uint8_t *env = NULL;
             size_t env_len = 0;
@@ -686,6 +693,7 @@ static void *tunnel_thread_fn(void *arg) {
             uint8_t *plain = NULL;
             size_t plain_len = 0;
             if (nort_tunnel_crypto_open(ctx->tc, env, env_len, &plain, &plain_len) != 0) {
+                fprintf(stderr, "[nort] tunnel crypto open failed (len=%zu)\n", env_len);
                 free(env);
                 break;
             }
@@ -750,6 +758,8 @@ static void *tunnel_thread_fn(void *arg) {
             if (streams[i].active) free_stream(&streams[i]);
         }
         nort_ws_close(ws);
+    } else {
+        fprintf(stderr, "[nort] tunnel ws connect failed\n");
     }
 
     if (ctx->on_done) ctx->on_done(ctx->user_data);
@@ -766,7 +776,7 @@ int nort_tunnel_start_session(
     nort_tunnel_crypto_t *tc,
     const char *local_target,
     bool allow_full_luci,
-    volatile const bool *shutdown_flag,
+    volatile const bool *running_flag,
     nort_tunnel_done_cb on_done,
     void *user_data
 ) {
@@ -776,7 +786,7 @@ int nort_tunnel_start_session(
     ctx->tc = tc;
     ctx->local_target = strdup(local_target);
     ctx->allow_full_luci = allow_full_luci;
-    ctx->shutdown_flag = shutdown_flag;
+    ctx->running_flag = running_flag;
     ctx->on_done = on_done;
     ctx->user_data = user_data;
 
