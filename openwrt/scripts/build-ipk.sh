@@ -42,9 +42,9 @@ for sdk_tag in "${TARGETS[@]}"; do
       if [ -x ./setup.sh ]; then ./setup.sh; fi
       cp feeds.conf.default feeds.conf
       sed -i \
-        -e 's|https://git.openwrt.org/openwrt/openwrt.git|https://github.com/openwrt/openwrt.git|g' \
-        -e 's|https://git.openwrt.org/feed/packages.git|https://github.com/openwrt/packages.git|g' \
-        -e 's|https://git.openwrt.org/project/luci.git|https://github.com/openwrt/luci.git|g' \
+        -e "s|https://git.openwrt.org/openwrt/openwrt.git|https://github.com/openwrt/openwrt.git|g" \
+        -e "s|https://git.openwrt.org/feed/packages.git|https://github.com/openwrt/packages.git|g" \
+        -e "s|https://git.openwrt.org/project/luci.git|https://github.com/openwrt/luci.git|g" \
         feeds.conf
       ./scripts/feeds update base packages luci
       ./scripts/feeds install libmbedtls json-c ca-bundle luci-base
