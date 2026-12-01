@@ -3,8 +3,10 @@
 #include "nort_framing.h"
 #include "nort_ws.h"
 
+#include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
+#include <ifaddrs.h>
 #include <json-c/json.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
@@ -14,6 +16,7 @@
 #define MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET (-0x7B00)
 #endif
 #include <netdb.h>
+#include <netinet/in.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -190,6 +193,35 @@ static int tcp_connect_local(const char *host, const char *port) {
         fd = -1;
     }
     freeaddrinfo(res);
+    return fd;
+}
+
+static int tcp_connect_ssh_local(void) {
+    int fd = tcp_connect_local("127.0.0.1", "22");
+    if (fd >= 0) return fd;
+
+    fd = tcp_connect_local("::1", "22");
+    if (fd >= 0) return fd;
+
+    /* Dropbear configured with "option Interface 'lan'" binds only to LAN IP (e.g. 192.168.1.1:22). */
+    struct ifaddrs *ifap = NULL;
+    if (getifaddrs(&ifap) == 0) {
+        for (int pass = 0; pass < 2 && fd < 0; pass++) {
+            for (struct ifaddrs *ifa = ifap; ifa; ifa = ifa->ifa_next) {
+                if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
+                bool is_lan = ifa->ifa_name && strcmp(ifa->ifa_name, "br-lan") == 0;
+                if ((pass == 0 && !is_lan) || (pass == 1 && is_lan)) continue;
+                struct sockaddr_in *sin = (struct sockaddr_in *)ifa->ifa_addr;
+                if (ntohl(sin->sin_addr.s_addr) == INADDR_LOOPBACK) continue;
+                char ip[INET_ADDRSTRLEN];
+                if (inet_ntop(AF_INET, &sin->sin_addr, ip, sizeof(ip))) {
+                    fd = tcp_connect_local(ip, "22");
+                    if (fd >= 0) break;
+                }
+            }
+        }
+        freeifaddrs(ifap);
+    }
     return fd;
 }
 
@@ -837,13 +869,13 @@ static void *tunnel_thread_fn(void *arg) {
                         const char msg[] = "max ssh streams reached";
                         (void)send_encrypted_frame(ws, ctx->tc, NORT_FRAME_TCP_OPEN_ERR, f.stream_id, (const uint8_t *)msg, sizeof(msg) - 1);
                     } else {
-                        int sfd = tcp_connect_local("127.0.0.1", "22");
+                        int sfd = tcp_connect_ssh_local();
                         if (sfd >= 0) {
                             ts->fd = sfd;
                             (void)send_encrypted_frame(ws, ctx->tc, NORT_FRAME_TCP_OPEN_OK, f.stream_id, NULL, 0);
                         } else {
                             close_tcp_stream(ts);
-                            const char msg[] = "local ssh 127.0.0.1:22 unreachable";
+                            const char msg[] = "local ssh port 22 unreachable";
                             (void)send_encrypted_frame(ws, ctx->tc, NORT_FRAME_TCP_OPEN_ERR, f.stream_id, (const uint8_t *)msg, sizeof(msg) - 1);
                         }
                     }
