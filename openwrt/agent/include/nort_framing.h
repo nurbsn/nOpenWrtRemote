@@ -15,7 +15,12 @@ typedef enum {
     NORT_FRAME_UBUS_REQ      = 0x20,
     NORT_FRAME_UBUS_RES      = 0x21,
     NORT_FRAME_PING          = 0x30,
-    NORT_FRAME_PONG          = 0x31
+    NORT_FRAME_PONG          = 0x31,
+    NORT_FRAME_TCP_OPEN      = 0x40,
+    NORT_FRAME_TCP_DATA      = 0x41,
+    NORT_FRAME_TCP_CLOSE     = 0x42,
+    NORT_FRAME_TCP_OPEN_OK   = 0x43,
+    NORT_FRAME_TCP_OPEN_ERR  = 0x44
 } nort_frame_type_t;
 
 typedef struct {

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="nOpenWrtRemote.App.Views.AdBannerView"
+             IsVisible="False">
+  <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 10" Padding="10,8" HeightRequest="56">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <Label x:Name="SlotLabel" Text="AdMob Banner Ready (320x50)" TextColor="#64748B" FontSize="11" VerticalOptions="Center" />
+      <Label Grid.Column="1" Text="AD" TextColor="#38BDF8" FontSize="10" FontAttributes="Bold" VerticalOptions="Center" />
+    </Grid>
+  </Border>
+</ContentView>

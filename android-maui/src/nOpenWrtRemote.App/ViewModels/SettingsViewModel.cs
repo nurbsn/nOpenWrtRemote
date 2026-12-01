@@ -9,16 +9,19 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IdentityService _identity;
     private readonly RouterStoreService _store;
     private readonly ConnectionManager _connectionManager;
+    private readonly EntitlementService _entitlement;
 
     public SettingsViewModel(
         IdentityService identity,
         RouterStoreService store,
         ConnectionManager connectionManager,
-        LocalizationService loc)
+        LocalizationService loc,
+        EntitlementService entitlement)
     {
         _identity = identity;
         _store = store;
         _connectionManager = connectionManager;
+        _entitlement = entitlement;
         Loc = loc;
         _selectedLanguage = loc.AvailableLanguages.FirstOrDefault(l => l.Code == loc.CurrentLanguage)
                             ?? loc.AvailableLanguages[0];
@@ -110,6 +113,18 @@ public partial class SettingsViewModel : ObservableObject
     {
         _connectionManager.ActiveProxy?.ClearCache();
         InfoMessage = "Cache cleared";
+    }
+
+    [RelayCommand]
+    private async Task PurchaseRemoveAdsAsync()
+    {
+        InfoMessage = await _entitlement.PurchaseRemoveAdsAsync();
+    }
+
+    [RelayCommand]
+    private async Task RestorePurchasesAsync()
+    {
+        InfoMessage = await _entitlement.RestorePurchasesAsync();
     }
 
     [RelayCommand]

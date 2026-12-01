@@ -214,4 +214,10 @@ public partial class RouterListViewModel : ObservableObject
         await _store.RemoveRouterAsync(profile.Id);
         await RefreshAsync();
     }
+
+    [RelayCommand]
+    private async Task GoToInstallAsync()
+    {
+        await Shell.Current.GoToAsync("install");
+    }
 }

@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:models="clr-namespace:nOpenWrtRemote.Core.Models;assembly=nOpenWrtRemote.Core"
              xmlns:vm="clr-namespace:nOpenWrtRemote.App.ViewModels"
+             xmlns:views="clr-namespace:nOpenWrtRemote.App.Views"
              x:Class="nOpenWrtRemote.App.Views.RouterListPage"
              x:DataType="vm:RouterListViewModel"
              Title="nOpenWrtRemote"
@@ -58,8 +59,12 @@
       <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Color="#38BDF8" />
       <Label Text="{Binding StatusMessage}" TextColor="#38BDF8" FontSize="13" HorizontalTextAlignment="Center" />
       <Button Text="{Binding Loc[PairBtn]}"
-              BackgroundColor="#38BDF8" TextColor="#0B1120" FontAttributes="Bold" HeightRequest="50" CornerRadius="12"
+              BackgroundColor="#38BDF8" TextColor="#0B1120" FontAttributes="Bold" HeightRequest="48" CornerRadius="12"
               Command="{Binding GoToPairCommand}" />
+      <Button Text="{Binding Loc[InstallRouterBtn]}"
+              BackgroundColor="#1E293B" TextColor="#38BDF8" FontAttributes="Bold" HeightRequest="44" CornerRadius="12"
+              Command="{Binding GoToInstallCommand}" />
+      <views:AdBannerView />
     </VerticalStackLayout>
   </Grid>
 </ContentPage>

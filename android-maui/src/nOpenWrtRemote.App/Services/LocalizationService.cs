@@ -265,7 +265,25 @@ public sealed class LocalizationService : INotifyPropertyChanged
             ["CustomTransPlaceholder"] = "Paste translated JSON or 'Key = Value' lines here...",
             ["ClearCacheBtn"] = "Clear local /luci-static/* cache",
             ["PrivacyBtn"] = "Privacy Policy (gfmm.eu)",
-            ["FooterProto"] = "NORT-1 Protocol • NIP-44 v2 + Ephemeral ECDH + AES-256-GCM"
+            ["FooterProto"] = "NORT-1 Protocol • NIP-44 v2 + Ephemeral ECDH + AES-256-GCM",
+            ["OpenSshBtn"] = "SSH Console (E2EE)",
+            ["SshPageTitle"] = "SSH Console (E2EE)",
+            ["SshReady"] = "Enter SSH credentials or use saved password.",
+            ["SshConnecting"] = "Opening E2EE SSH session...",
+            ["SshConnected"] = "SSH Connected",
+            ["SshDisconnected"] = "SSH Disconnected.",
+            ["SshConnectBtn"] = "Connect SSH",
+            ["SshCmdPlaceholder"] = "Enter shell command...",
+            ["InstallRouterBtn"] = "+ Install on router (LAN SSH)",
+            ["InstallPageTitle"] = "Router Package Installer",
+            ["InstallHeader"] = "Automatic OpenWrt installation over LAN SSH",
+            ["InstallDesc"] = "Connects to your router on local Wi-Fi, detects opkg/apk & architecture, installs nopenwrtremote + LuCI UI, and pairs automatically.",
+            ["InstallCustomUrlPlaceholder"] = "Optional custom .ipk/.zip URL (leave empty for GitHub Releases)",
+            ["InstallStartBtn"] = "Install & Pair Router",
+            ["PremiumSection"] = "Premium • Remove Ads",
+            ["PremiumDesc"] = "One-time Play Store purchase (remove_ads_lifetime) disables AdMob banners permanently.",
+            ["PurchaseRemoveAdsBtn"] = "Remove Ads (Premium)",
+            ["RestorePurchasesBtn"] = "Restore purchase"
         },
         ["pl"] = new(StringComparer.Ordinal)
         {
@@ -335,7 +353,25 @@ public sealed class LocalizationService : INotifyPropertyChanged
             ["CustomTransPlaceholder"] = "Wklej tutaj przetłumaczony JSON lub linie 'Klucz = Wartość'...",
             ["ClearCacheBtn"] = "Wyczyść lokalny cache /luci-static/*",
             ["PrivacyBtn"] = "Polityka prywatności (gfmm.eu)",
-            ["FooterProto"] = "Protokół NORT-1 • NIP-44 v2 + Ephemeral ECDH + AES-256-GCM"
+            ["FooterProto"] = "Protokół NORT-1 • NIP-44 v2 + Ephemeral ECDH + AES-256-GCM",
+            ["OpenSshBtn"] = "Konsola SSH (E2EE)",
+            ["SshPageTitle"] = "Konsola SSH (E2EE)",
+            ["SshReady"] = "Podaj hasło SSH lub użyj zapisanego hasła LuCI.",
+            ["SshConnecting"] = "Zestawianie sesji SSH po tunelu E2EE...",
+            ["SshConnected"] = "Połączono SSH",
+            ["SshDisconnected"] = "Rozłączono SSH.",
+            ["SshConnectBtn"] = "Połącz SSH",
+            ["SshCmdPlaceholder"] = "Wpisz polecenie powłoki...",
+            ["InstallRouterBtn"] = "+ Zainstaluj na routerze (LAN SSH)",
+            ["InstallPageTitle"] = "Instalator pakietu na routerze",
+            ["InstallHeader"] = "Automatyczna instalacja na OpenWrt przez LAN SSH",
+            ["InstallDesc"] = "Łączy się z routerem w lokalnym Wi-Fi, wykrywa opkg/apk i architekturę, instaluje pakiet nopenwrtremote + LuCI oraz paruje telefon.",
+            ["InstallCustomUrlPlaceholder"] = "Opcjonalny własny link .ipk/.zip (puste = GitHub Releases)",
+            ["InstallStartBtn"] = "Zainstaluj i sparuj router",
+            ["PremiumSection"] = "Premium • Usuń reklamy",
+            ["PremiumDesc"] = "Jednorazowy zakup w Google Play (remove_ads_lifetime) trwale wyłącza banery AdMob.",
+            ["PurchaseRemoveAdsBtn"] = "Usuń reklamy (Premium)",
+            ["RestorePurchasesBtn"] = "Przywróć zakup"
         },
         ["de"] = new(StringComparer.Ordinal)
         {

@@ -4,6 +4,7 @@ using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using nOpenWrtRemote.Core.Crypto;
 using nOpenWrtRemote.Core.Models;
 using nOpenWrtRemote.Core.Protocol;
@@ -18,7 +19,19 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly ConcurrentDictionary<uint, PendingHttpStream> _httpStreams = new();
     private readonly ConcurrentDictionary<uint, TaskCompletionSource<byte[]>> _ubusStreams = new();
+    private readonly ConcurrentDictionary<uint, PendingTcpStream> _tcpStreams = new();
     private readonly TaskCompletionSource<bool> _readyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private sealed class PendingTcpStream
+    {
+        public readonly TaskCompletionSource<bool> OpenTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly Channel<byte[]> RxChannel = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(256)
+        {
+            SingleReader = true,
+            SingleWriter = true,
+            FullMode = BoundedChannelFullMode.Wait
+        });
+    }
     private readonly Task _rxLoop;
     private readonly Task _pingLoop;
     private uint _nextStreamId;
@@ -288,6 +301,61 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
         }
     }
 
+    public async Task<(uint StreamId, ChannelReader<byte[]> Reader)> OpenTcpStreamAsync(CancellationToken ct = default)
+    {
+        uint streamId = Interlocked.Increment(ref _nextStreamId);
+        var pending = new PendingTcpStream();
+        _tcpStreams[streamId] = pending;
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
+        using var reg = timeoutCts.Token.Register(() => pending.OpenTcs.TrySetCanceled(timeoutCts.Token));
+
+        try
+        {
+            await SendFrameAsync(new TunnelFrame(FrameType.TcpOpen, streamId, []), timeoutCts.Token);
+            await pending.OpenTcs.Task;
+            return (streamId, pending.RxChannel.Reader);
+        }
+        catch
+        {
+            _tcpStreams.TryRemove(streamId, out _);
+            pending.RxChannel.Writer.TryComplete();
+            throw;
+        }
+    }
+
+    public async Task SendTcpDataAsync(uint streamId, ReadOnlyMemory<byte> data, CancellationToken ct = default)
+    {
+        const int chunkSize = 16 * 1024;
+        int offset = 0;
+        while (offset < data.Length)
+        {
+            int count = Math.Min(chunkSize, data.Length - offset);
+            byte[] chunk = data.Span.Slice(offset, count).ToArray();
+            await SendFrameAsync(new TunnelFrame(FrameType.TcpData, streamId, chunk), ct);
+            offset += count;
+        }
+    }
+
+    public async Task CloseTcpStreamAsync(uint streamId)
+    {
+        if (_tcpStreams.TryRemove(streamId, out var st))
+            st.RxChannel.Writer.TryComplete();
+
+        if (_tunnelWs.State == WebSocketState.Open)
+        {
+            try
+            {
+                await SendFrameAsync(new TunnelFrame(FrameType.TcpClose, streamId, []), CancellationToken.None);
+            }
+            catch
+            {
+                // Ignore close failures on teardown
+            }
+        }
+    }
+
     internal async Task WaitForPeerReadyAsync(CancellationToken ct)
     {
         using var readyCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -408,6 +476,30 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
                         if (_ubusStreams.TryRemove(frame.StreamId, out var uRst))
                             uRst.TrySetException(new IOException($"Tunnel ubus reset: {err}"));
                         break;
+
+                    case FrameType.TcpOpenOk:
+                        if (_tcpStreams.TryGetValue(frame.StreamId, out var tcpOk))
+                            tcpOk.OpenTcs.TrySetResult(true);
+                        break;
+
+                    case FrameType.TcpOpenErr:
+                        string tcpErr = Encoding.UTF8.GetString(frame.Payload);
+                        if (_tcpStreams.TryRemove(frame.StreamId, out var tcpFail))
+                        {
+                            tcpFail.OpenTcs.TrySetException(new IOException(tcpErr));
+                            tcpFail.RxChannel.Writer.TryComplete();
+                        }
+                        break;
+
+                    case FrameType.TcpData:
+                        if (_tcpStreams.TryGetValue(frame.StreamId, out var tcpData) && frame.Payload.Length > 0)
+                            await tcpData.RxChannel.Writer.WriteAsync(frame.Payload, ct);
+                        break;
+
+                    case FrameType.TcpClose:
+                        if (_tcpStreams.TryRemove(frame.StreamId, out var tcpClosed))
+                            tcpClosed.RxChannel.Writer.TryComplete();
+                        break;
                 }
             }
         }
@@ -433,6 +525,14 @@ public sealed class TunnelSession : ITunnelHttpTransport, IAsyncDisposable
         {
             if (_ubusStreams.TryRemove(kv.Key, out var tcs))
                 tcs.TrySetException(ex);
+        }
+        foreach (var kv in _tcpStreams)
+        {
+            if (_tcpStreams.TryRemove(kv.Key, out var tcp))
+            {
+                tcp.OpenTcs.TrySetException(ex);
+                tcp.RxChannel.Writer.TryComplete(ex);
+            }
         }
     }
 

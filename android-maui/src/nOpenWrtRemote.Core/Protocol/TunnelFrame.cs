@@ -15,7 +15,12 @@ public enum FrameType : byte
     UbusReq = 0x20,
     UbusRes = 0x21,
     Ping = 0x30,
-    Pong = 0x31
+    Pong = 0x31,
+    TcpOpen = 0x40,
+    TcpData = 0x41,
+    TcpClose = 0x42,
+    TcpOpenOk = 0x43,
+    TcpOpenErr = 0x44
 }
 
 public readonly record struct TunnelFrame(FrameType Type, uint StreamId, byte[] Payload)

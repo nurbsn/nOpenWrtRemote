@@ -185,6 +185,12 @@ public partial class DashboardViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task OpenSshConsoleAsync()
+    {
+        await Shell.Current.GoToAsync("ssh");
+    }
+
+    [RelayCommand]
     private async Task DisconnectAsync()
     {
         await _connectionManager.DisconnectAsync();

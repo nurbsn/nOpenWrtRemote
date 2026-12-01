@@ -67,6 +67,19 @@
       <Button Text="{Binding Loc[ClearCacheBtn]}" BackgroundColor="#1E293B" TextColor="White" CornerRadius="12"
               Command="{Binding ClearLuciCacheCommand}" />
 
+      <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="16">
+        <VerticalStackLayout Spacing="8">
+          <Label Text="{Binding Loc[PremiumSection]}" FontAttributes="Bold" TextColor="White" />
+          <Label Text="{Binding Loc[PremiumDesc]}" FontSize="12" TextColor="#94A3B8" />
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Grid.Column="0" Text="{Binding Loc[PurchaseRemoveAdsBtn]}" BackgroundColor="#0284C7" TextColor="White" FontSize="12" CornerRadius="10"
+                    Command="{Binding PurchaseRemoveAdsCommand}" />
+            <Button Grid.Column="1" Text="{Binding Loc[RestorePurchasesBtn]}" BackgroundColor="#1E293B" TextColor="#38BDF8" FontSize="12" CornerRadius="10"
+                    Command="{Binding RestorePurchasesCommand}" />
+          </Grid>
+        </VerticalStackLayout>
+      </Border>
+
       <Button Text="{Binding Loc[PrivacyBtn]}" BackgroundColor="#1E293B" TextColor="#38BDF8" CornerRadius="12"
               Command="{Binding OpenPrivacyPolicyCommand}" />
 

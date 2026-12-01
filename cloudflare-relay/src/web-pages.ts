@@ -110,8 +110,11 @@ export function renderPrivacyPolicyPage(): string {
     </div>
 
     <div class="box">
-      <h2>3. Brak reklam, śledzenia i analityki</h2>
-      <p>Aplikacja nie zawiera żadnych reklam, SDK analitycznych, trackerów ani profilowania użytkowników. Dane nie są sprzedawane ani udostępniane podmiotom trzecim.</p>
+      <h2>3. Reklamy, płatności i brak profilowania ruchu routera</h2>
+      <p>
+        Przekaźnik <code>wss://relay.gfmm.eu</code> oraz sama komunikacja E2EE z routerem nie zawierają żadnych trackerów ani analityki i nigdy nie gromadzą danych o konfiguracji sieci.
+        W wersjach dystrybuowanych w Google Play z włączonymi reklamami aplikacja może wyświetlać banery <strong>Google AdMob</strong> (z wykorzystaniem identyfikatora reklamowego <code>AD_ID</code> po uzyskaniu zgody użytkownika <strong>UMP / GDPR</strong> w EOG) oraz obsługiwać jednorazowy zakup usunięcia reklam przez <strong>Google Play Billing</strong>.
+      </p>
     </div>
 
     <div class="box">

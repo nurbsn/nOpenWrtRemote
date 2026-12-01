@@ -432,6 +432,15 @@ int nort_ws_recv(nort_ws_t *ws, uint8_t *out_opcode, uint8_t **out_payload, size
     }
 }
 
+int nort_ws_get_fd(const nort_ws_t *ws) {
+    return ws ? ws->fd : -1;
+}
+
+bool nort_ws_has_pending(nort_ws_t *ws) {
+    if (!ws || !ws->use_tls) return false;
+    return mbedtls_ssl_get_bytes_avail(&ws->ssl) > 0;
+}
+
 void nort_ws_close(nort_ws_t *ws) {
     if (!ws) return;
     if (ws->use_tls) {

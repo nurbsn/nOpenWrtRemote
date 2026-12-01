@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:nOpenWrtRemote.App.ViewModels"
+             x:Class="nOpenWrtRemote.App.Views.SshConsolePage"
+             x:DataType="vm:SshConsoleViewModel"
+             Title="{Binding Loc[SshPageTitle]}"
+             BackgroundColor="#0B1120">
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Padding="12" RowSpacing="10">
+    <Border Grid.Row="0" BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 12" Padding="10">
+      <VerticalStackLayout Spacing="8">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding IsConnected, Converter={StaticResource InvertedBoolConverter}}">
+          <Entry Grid.Column="0" Text="{Binding Username}" Placeholder="root" BackgroundColor="#0B1120" TextColor="White" />
+          <Entry Grid.Column="1" Text="{Binding Password}" Placeholder="{Binding Loc[LuciPassPlaceholder]}" IsPassword="True" BackgroundColor="#0B1120" TextColor="White" />
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <Label Grid.Column="0" Text="{Binding StatusText}" TextColor="#4ADE80" FontSize="12" VerticalOptions="Center" />
+          <Button Grid.Column="1" Text="{Binding Loc[SshConnectBtn]}" BackgroundColor="#0284C7" TextColor="White" FontSize="12" CornerRadius="8"
+                  IsVisible="{Binding IsConnected, Converter={StaticResource InvertedBoolConverter}}"
+                  Command="{Binding ConnectCommand}" />
+          <Button Grid.Column="2" Text="{Binding Loc[DisconnectBtn]}" BackgroundColor="#7F1D1D" TextColor="White" FontSize="12" CornerRadius="8"
+                  IsVisible="{Binding IsConnected}"
+                  Command="{Binding DisconnectCommand}" />
+        </Grid>
+      </VerticalStackLayout>
+    </Border>
+
+    <ScrollView Grid.Row="1" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+      <HorizontalStackLayout Spacing="6">
+        <Button Text="uname -a" BackgroundColor="#1E293B" TextColor="#38BDF8" FontSize="11" Padding="10,4" CornerRadius="8"
+                Command="{Binding RunQuickCommandCommand}" CommandParameter="uname -a" />
+        <Button Text="logread" BackgroundColor="#1E293B" TextColor="#38BDF8" FontSize="11" Padding="10,4" CornerRadius="8"
+                Command="{Binding RunQuickCommandCommand}" CommandParameter="logread | tail -n 25" />
+        <Button Text="df -h" BackgroundColor="#1E293B" TextColor="#38BDF8" FontSize="11" Padding="10,4" CornerRadius="8"
+                Command="{Binding RunQuickCommandCommand}" CommandParameter="df -h" />
+        <Button Text="top" BackgroundColor="#1E293B" TextColor="#38BDF8" FontSize="11" Padding="10,4" CornerRadius="8"
+                Command="{Binding RunQuickCommandCommand}" CommandParameter="top -bn1 | head -n 18" />
+        <Button Text="Ctrl+C" BackgroundColor="#7F1D1D" TextColor="White" FontSize="11" Padding="10,4" CornerRadius="8"
+                Command="{Binding SendCtrlCCommand}" />
+        <Button Text="Clear" BackgroundColor="#1E293B" TextColor="#94A3B8" FontSize="11" Padding="10,4" CornerRadius="8"
+                Command="{Binding ClearTerminalCommand}" />
+      </HorizontalStackLayout>
+    </ScrollView>
+
+    <Border Grid.Row="2" BackgroundColor="#050811" Stroke="#1E293B" StrokeShape="RoundRectangle 12" Padding="10">
+      <ScrollView x:Name="TerminalScroll">
+        <Label Text="{Binding TerminalOutput}" FontFamily="monospace" FontSize="12" TextColor="#E2E8F0" />
+      </ScrollView>
+    </Border>
+
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <Entry Grid.Column="0" Text="{Binding CommandInput}" Placeholder="{Binding Loc[SshCmdPlaceholder]}"
+             BackgroundColor="#111A2E" TextColor="White" FontFamily="monospace"
+             ReturnCommand="{Binding SendCommandCommand}" />
+      <Button Grid.Column="1" Text="Run" BackgroundColor="#38BDF8" TextColor="#0B1120" FontAttributes="Bold" CornerRadius="10"
+              Command="{Binding SendCommandCommand}" />
+    </Grid>
+  </Grid>
+</ContentPage>

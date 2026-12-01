@@ -14,6 +14,7 @@
 #define MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET (-0x7B00)
 #endif
 #include <netdb.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,7 +33,14 @@ static const char *find_str_ci(const char *haystack, const char *needle) {
 }
 
 #define MAX_PENDING_STREAMS 64
+#define MAX_TCP_STREAMS 4
 #define MAX_HTTP_BODY_BYTES (16u * 1024u * 1024u)
+
+typedef struct {
+    bool active;
+    uint32_t stream_id;
+    int fd;
+} tcp_stream_t;
 
 typedef struct {
     bool active;
@@ -668,6 +676,29 @@ static void free_stream(pending_stream_t *st) {
     memset(st, 0, sizeof(*st));
 }
 
+static tcp_stream_t *find_tcp_stream(tcp_stream_t *streams, uint32_t id, bool create) {
+    tcp_stream_t *empty = NULL;
+    for (int i = 0; i < MAX_TCP_STREAMS; i++) {
+        if (streams[i].active && streams[i].stream_id == id) return &streams[i];
+        if (!streams[i].active && !empty) empty = &streams[i];
+    }
+    if (create && empty) {
+        empty->active = true;
+        empty->stream_id = id;
+        empty->fd = -1;
+        return empty;
+    }
+    return NULL;
+}
+
+static void close_tcp_stream(tcp_stream_t *st) {
+    if (!st || !st->active) return;
+    if (st->fd >= 0) close(st->fd);
+    st->fd = -1;
+    st->active = false;
+    st->stream_id = 0;
+}
+
 static void *tunnel_thread_fn(void *arg) {
     tunnel_ctx_t *ctx = (tunnel_ctx_t *)arg;
     nort_ws_t *ws = NULL;
@@ -675,12 +706,64 @@ static void *tunnel_thread_fn(void *arg) {
     if (nort_ws_connect(ctx->tunnel_url, 15000, &ws) == 0) {
         pending_stream_t streams[MAX_PENDING_STREAMS];
         memset(streams, 0, sizeof(streams));
+        tcp_stream_t tcp_streams[MAX_TCP_STREAMS];
+        memset(tcp_streams, 0, sizeof(tcp_streams));
+        for (int i = 0; i < MAX_TCP_STREAMS; i++) tcp_streams[i].fd = -1;
 
         while (!ctx->running_flag || *(ctx->running_flag)) {
+            if (!nort_ws_has_pending(ws)) {
+                struct pollfd pfds[1 + MAX_TCP_STREAMS];
+                int tcp_idx_map[MAX_TCP_STREAMS];
+                nfds_t nfds = 0;
+
+                pfds[nfds].fd = nort_ws_get_fd(ws);
+                pfds[nfds].events = POLLIN;
+                pfds[nfds].revents = 0;
+                nfds++;
+
+                for (int i = 0; i < MAX_TCP_STREAMS; i++) {
+                    if (tcp_streams[i].active && tcp_streams[i].fd >= 0) {
+                        tcp_idx_map[nfds - 1] = i;
+                        pfds[nfds].fd = tcp_streams[i].fd;
+                        pfds[nfds].events = POLLIN;
+                        pfds[nfds].revents = 0;
+                        nfds++;
+                    }
+                }
+
+                int pr = poll(pfds, nfds, 5000);
+                if (pr < 0) {
+                    if (errno == EINTR) continue;
+                    break;
+                }
+                if (pr == 0) continue;
+
+                for (nfds_t p = 1; p < nfds; p++) {
+                    if (pfds[p].revents & (POLLIN | POLLHUP | POLLERR)) {
+                        tcp_stream_t *ts = &tcp_streams[tcp_idx_map[p - 1]];
+                        uint8_t tcp_buf[16384];
+                        ssize_t rn = recv(ts->fd, tcp_buf, sizeof(tcp_buf), 0);
+                        if (rn > 0) {
+                            if (send_encrypted_frame(ws, ctx->tc, NORT_FRAME_TCP_DATA, ts->stream_id, tcp_buf, (size_t)rn) != 0) {
+                                close_tcp_stream(ts);
+                            }
+                        } else if (rn == 0 || (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK)) {
+                            uint32_t sid = ts->stream_id;
+                            close_tcp_stream(ts);
+                            (void)send_encrypted_frame(ws, ctx->tc, NORT_FRAME_TCP_CLOSE, sid, NULL, 0);
+                        }
+                    }
+                }
+
+                if (!(pfds[0].revents & (POLLIN | POLLHUP | POLLERR))) {
+                    continue;
+                }
+            }
+
             uint8_t opcode = 0;
             uint8_t *env = NULL;
             size_t env_len = 0;
-            if (nort_ws_recv(ws, &opcode, &env, &env_len, 60000) != 0) break;
+            if (nort_ws_recv(ws, &opcode, &env, &env_len, 15000) != 0) break;
             if (opcode == NORT_WS_OP_CLOSE) {
                 free(env);
                 break;
@@ -748,6 +831,40 @@ static void *tunnel_thread_fn(void *arg) {
                 case NORT_FRAME_HTTP_RST:
                     free_stream(find_stream(streams, f.stream_id, false));
                     break;
+                case NORT_FRAME_TCP_OPEN: {
+                    tcp_stream_t *ts = find_tcp_stream(tcp_streams, f.stream_id, true);
+                    if (!ts) {
+                        const char msg[] = "max ssh streams reached";
+                        (void)send_encrypted_frame(ws, ctx->tc, NORT_FRAME_TCP_OPEN_ERR, f.stream_id, (const uint8_t *)msg, sizeof(msg) - 1);
+                    } else {
+                        int sfd = tcp_connect_local("127.0.0.1", "22");
+                        if (sfd >= 0) {
+                            ts->fd = sfd;
+                            (void)send_encrypted_frame(ws, ctx->tc, NORT_FRAME_TCP_OPEN_OK, f.stream_id, NULL, 0);
+                        } else {
+                            close_tcp_stream(ts);
+                            const char msg[] = "local ssh 127.0.0.1:22 unreachable";
+                            (void)send_encrypted_frame(ws, ctx->tc, NORT_FRAME_TCP_OPEN_ERR, f.stream_id, (const uint8_t *)msg, sizeof(msg) - 1);
+                        }
+                    }
+                    break;
+                }
+                case NORT_FRAME_TCP_DATA: {
+                    tcp_stream_t *ts = find_tcp_stream(tcp_streams, f.stream_id, false);
+                    if (ts && ts->fd >= 0 && f.payload_len > 0) {
+                        if (send_all_fd(ts->fd, f.payload, f.payload_len) != 0) {
+                            uint32_t sid = ts->stream_id;
+                            close_tcp_stream(ts);
+                            (void)send_encrypted_frame(ws, ctx->tc, NORT_FRAME_TCP_CLOSE, sid, NULL, 0);
+                        }
+                    }
+                    break;
+                }
+                case NORT_FRAME_TCP_CLOSE: {
+                    tcp_stream_t *ts = find_tcp_stream(tcp_streams, f.stream_id, false);
+                    if (ts) close_tcp_stream(ts);
+                    break;
+                }
                 default:
                     break;
             }
@@ -756,6 +873,9 @@ static void *tunnel_thread_fn(void *arg) {
 
         for (int i = 0; i < MAX_PENDING_STREAMS; i++) {
             if (streams[i].active) free_stream(&streams[i]);
+        }
+        for (int i = 0; i < MAX_TCP_STREAMS; i++) {
+            if (tcp_streams[i].active) close_tcp_stream(&tcp_streams[i]);
         }
         nort_ws_close(ws);
     } else {

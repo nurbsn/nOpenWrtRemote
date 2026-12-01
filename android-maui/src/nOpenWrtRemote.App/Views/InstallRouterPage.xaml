@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:nOpenWrtRemote.App.ViewModels"
+             x:Class="nOpenWrtRemote.App.Views.InstallRouterPage"
+             x:DataType="vm:InstallRouterViewModel"
+             Title="{Binding Loc[InstallPageTitle]}"
+             BackgroundColor="#0B1120">
+
+  <ScrollView>
+    <VerticalStackLayout Padding="16" Spacing="12">
+      <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="14">
+        <VerticalStackLayout Spacing="6">
+          <Label Text="{Binding Loc[InstallHeader]}" FontAttributes="Bold" TextColor="White" />
+          <Label Text="{Binding Loc[InstallDesc]}" FontSize="12" TextColor="#94A3B8" />
+        </VerticalStackLayout>
+      </Border>
+
+      <Grid ColumnDefinitions="*,100" ColumnSpacing="8">
+        <Entry Grid.Column="0" Text="{Binding RouterIp}" Placeholder="192.168.1.1" BackgroundColor="#111A2E" TextColor="White" />
+        <Entry Grid.Column="1" Text="{Binding SshPort}" Placeholder="22" Keyboard="Numeric" BackgroundColor="#111A2E" TextColor="White" />
+      </Grid>
+
+      <Entry Text="{Binding SshUsername}" Placeholder="root" BackgroundColor="#111A2E" TextColor="White" />
+      <Entry Text="{Binding SshPassword}" Placeholder="{Binding Loc[LuciPassPlaceholder]}" IsPassword="True" BackgroundColor="#111A2E" TextColor="White" />
+      <Entry Text="{Binding CustomUrl}" Placeholder="{Binding Loc[InstallCustomUrlPlaceholder]}" BackgroundColor="#111A2E" TextColor="White" />
+
+      <Button Text="{Binding Loc[InstallStartBtn]}"
+              BackgroundColor="#38BDF8" TextColor="#0B1120" FontAttributes="Bold" HeightRequest="50" CornerRadius="12"
+              Command="{Binding InstallAndPairCommand}" />
+
+      <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Color="#38BDF8" />
+
+      <Border BackgroundColor="#050811" Stroke="#1E293B" StrokeShape="RoundRectangle 12" Padding="12" MinimumHeightRequest="160">
+        <Label Text="{Binding InstallLog}" FontFamily="monospace" FontSize="12" TextColor="#CBD5E1" />
+      </Border>
+    </VerticalStackLayout>
+  </ScrollView>
+</ContentPage>

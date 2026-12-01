@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:nOpenWrtRemote.App.ViewModels"
+             xmlns:views="clr-namespace:nOpenWrtRemote.App.Views"
              x:Class="nOpenWrtRemote.App.Views.DashboardPage"
              x:DataType="vm:DashboardViewModel"
              Title="{Binding RouterName}"
@@ -16,10 +17,16 @@
         </Grid>
       </Border>
 
-      <Button Text="{Binding Loc[OpenFullLuciBtn]}"
-              BackgroundColor="#38BDF8" TextColor="#0B1120" FontAttributes="Bold" FontSize="16"
-              HeightRequest="54" CornerRadius="14"
-              Command="{Binding OpenFullLuciCommand}" />
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+        <Button Grid.Column="0" Text="{Binding Loc[OpenFullLuciBtn]}"
+                BackgroundColor="#38BDF8" TextColor="#0B1120" FontAttributes="Bold" FontSize="14"
+                HeightRequest="52" CornerRadius="14"
+                Command="{Binding OpenFullLuciCommand}" />
+        <Button Grid.Column="1" Text="{Binding Loc[OpenSshBtn]}"
+                BackgroundColor="#1E293B" TextColor="#38BDF8" FontAttributes="Bold" FontSize="14"
+                HeightRequest="52" CornerRadius="14"
+                Command="{Binding OpenSshConsoleCommand}" />
+      </Grid>
 
       <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="14"
               IsVisible="{Binding ShowCredentialsForm}">
@@ -80,6 +87,7 @@
       </Grid>
 
       <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Color="#38BDF8" />
+      <views:AdBannerView />
     </VerticalStackLayout>
   </ScrollView>
 </ContentPage>
