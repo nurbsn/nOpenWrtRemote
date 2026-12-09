@@ -14,6 +14,7 @@ public sealed class ConnectionManager : IAsyncDisposable
     }
 
     public RouterProfile? ActiveProfile { get; private set; }
+    public RouterProfile? LastProfile { get; private set; }
     public TunnelSession? ActiveSession { get; private set; }
     public LocalLuciProxyServer? ActiveProxy { get; private set; }
     public string? ActiveUbusSessionId { get; set; }
@@ -38,6 +39,7 @@ public sealed class ConnectionManager : IAsyncDisposable
             proxy.Start();
 
             ActiveProfile = profile;
+            LastProfile = profile;
             ActiveSession = session;
             ActiveProxy = proxy;
             ActiveUbusSessionId = null;

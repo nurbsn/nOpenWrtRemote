@@ -77,6 +77,40 @@
         </VerticalStackLayout>
       </Border>
 
+      <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="16">
+        <VerticalStackLayout Spacing="8">
+          <Label Text="{Binding Loc[MacrosSection]}" FontSize="15" FontAttributes="Bold" TextColor="White" />
+          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+            <Button Grid.Row="0" Grid.Column="0" Text="{Binding Loc[MacroWifiToggleBtn]}"
+                    BackgroundColor="#1E293B" TextColor="#38BDF8" CornerRadius="10" FontSize="12"
+                    Command="{Binding ToggleWifiCommand}" />
+            <Button Grid.Row="0" Grid.Column="1" Text="{Binding Loc[MacroWifiStatusBtn]}"
+                    BackgroundColor="#1E293B" TextColor="#CBD5E1" CornerRadius="10" FontSize="12"
+                    Command="{Binding WifiStatusCommand}" />
+            <Button Grid.Row="1" Grid.Column="0" Text="{Binding Loc[MacroRestartNetBtn]}"
+                    BackgroundColor="#1E293B" TextColor="#FBBF24" CornerRadius="10" FontSize="12"
+                    Command="{Binding RestartNetworkCommand}" />
+            <Button Grid.Row="1" Grid.Column="1" Text="{Binding Loc[MacroRestartFwBtn]}"
+                    BackgroundColor="#1E293B" TextColor="#FBBF24" CornerRadius="10" FontSize="12"
+                    Command="{Binding RestartFirewallCommand}" />
+            <Button Grid.Row="2" Grid.Column="0" Text="{Binding Loc[MacroPingBtn]}"
+                    BackgroundColor="#1E293B" TextColor="#4ADE80" CornerRadius="10" FontSize="12"
+                    Command="{Binding PingTestCommand}" />
+            <Button Grid.Row="2" Grid.Column="1" Text="{Binding Loc[MacroRebootBtn]}"
+                    BackgroundColor="#450A0A" TextColor="#FCA5A5" CornerRadius="10" FontSize="12"
+                    Command="{Binding RebootRouterCommand}" />
+            <Button Grid.Row="3" Grid.ColumnSpan="2" Text="{Binding Loc[MacroCustomBtn]}"
+                    BackgroundColor="#0F172A" BorderColor="#334155" BorderWidth="1"
+                    TextColor="#38BDF8" CornerRadius="10" FontSize="12"
+                    Command="{Binding RunCustomMacroCommand}" />
+          </Grid>
+          <Border BackgroundColor="#0B1120" Stroke="#1E293B" StrokeShape="RoundRectangle 8" Padding="10"
+                  IsVisible="{Binding HasMacroOutput}">
+            <Label Text="{Binding MacroOutput}" TextColor="#E2E8F0" FontFamily="monospace" FontSize="11" />
+          </Border>
+        </VerticalStackLayout>
+      </Border>
+
       <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
         <Button Grid.Column="0" Text="{Binding Loc[RefreshUbusBtn]}" BackgroundColor="#1E293B" TextColor="White" CornerRadius="12" FontSize="12"
                 Command="{Binding LoadTelemetryCommand}" />

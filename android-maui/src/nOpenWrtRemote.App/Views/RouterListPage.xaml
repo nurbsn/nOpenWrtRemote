@@ -39,10 +39,14 @@
                 <Label Text="E2EE" TextColor="#22C55E" FontSize="11" FontAttributes="Bold" />
               </Border>
               <Label Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding RouterNpub}" FontSize="11" TextColor="#94A3B8" LineBreakMode="MiddleTruncation" />
-              <HorizontalStackLayout Grid.Row="2" Grid.ColumnSpan="2" Spacing="10" Margin="0,6,0,0">
+              <HorizontalStackLayout Grid.Row="2" Grid.ColumnSpan="2" Spacing="8" Margin="0,6,0,0">
                 <Button Text="{Binding Source={RelativeSource AncestorType={x:Type vm:RouterListViewModel}}, Path=Loc[ConnectBtn]}"
                         BackgroundColor="#0284C7" TextColor="White" CornerRadius="10"
                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RouterListViewModel}}, Path=ConnectCommand}"
+                        CommandParameter="{Binding .}" />
+                <Button Text="{Binding Source={RelativeSource AncestorType={x:Type vm:RouterListViewModel}}, Path=Loc[RenameBtn]}"
+                        BackgroundColor="#1E293B" TextColor="#38BDF8" CornerRadius="10"
+                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RouterListViewModel}}, Path=RenameCommand}"
                         CommandParameter="{Binding .}" />
                 <Button Text="{Binding Source={RelativeSource AncestorType={x:Type vm:RouterListViewModel}}, Path=Loc[DeleteBtn]}"
                         BackgroundColor="#1E293B" TextColor="#F87171" CornerRadius="10"

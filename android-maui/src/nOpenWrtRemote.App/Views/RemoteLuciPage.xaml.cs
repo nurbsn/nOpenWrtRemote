@@ -11,6 +11,13 @@ public partial class RemoteLuciPage : ContentPage
         InitializeComponent();
         _vm = vm;
         BindingContext = vm;
+        _vm.TunnelReconnected += () =>
+        {
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                LuciWebView.Source = _vm.EntryUrl;
+            });
+        };
         LuciWebView.HandlerChanged += OnWebViewHandlerChanged;
         LuciWebView.Navigated += async (_, e) =>
         {

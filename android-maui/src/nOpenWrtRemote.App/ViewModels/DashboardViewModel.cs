@@ -41,6 +41,8 @@ public partial class DashboardViewModel : ObservableObject
     [ObservableProperty] private bool _hasSavedLuciPassword;
     [ObservableProperty] private bool _showCredentialsForm;
     [ObservableProperty] private string _credentialsMessage = string.Empty;
+    [ObservableProperty] private string _macroOutput = string.Empty;
+    [ObservableProperty] private bool _hasMacroOutput;
 
     [RelayCommand]
     public async Task LoadTelemetryAsync()
@@ -176,6 +178,116 @@ public partial class DashboardViewModel : ObservableObject
         LuciPassword = string.Empty;
         HasSavedLuciPassword = false;
         CredentialsMessage = Loc["CredsClearedMsg"];
+    }
+
+    [RelayCommand]
+    private async Task ToggleWifiAsync() =>
+        await RunMacroAsync(
+            Loc["MacroWifiToggleBtn"],
+            "if uci -q get wireless.@wifi-device[0].disabled | grep -q '^1$'; then " +
+            "for s in $(uci show wireless | sed -n 's/^\\(wireless\\.[^.=]*\\)=wifi-device$/\\1/p'); do uci set \"$s.disabled=0\"; done; " +
+            "uci commit wireless; wifi reload; echo 'Wi-Fi: ON'; " +
+            "else " +
+            "for s in $(uci show wireless | sed -n 's/^\\(wireless\\.[^.=]*\\)=wifi-device$/\\1/p'); do uci set \"$s.disabled=1\"; done; " +
+            "uci commit wireless; wifi reload; echo 'Wi-Fi: OFF'; fi");
+
+    [RelayCommand]
+    private async Task WifiStatusAsync() =>
+        await RunMacroAsync(
+            Loc["MacroWifiStatusBtn"],
+            "iwinfo 2>/dev/null | grep -E 'ESSID|Signal|Bit Rate' ; echo '--- DHCP ---' ; cat /tmp/dhcp.leases 2>/dev/null | awk '{print $3, $4}'");
+
+    [RelayCommand]
+    private async Task RestartNetworkAsync() =>
+        await RunMacroAsync(
+            Loc["MacroRestartNetBtn"],
+            "/etc/init.d/network restart && echo 'Network restarted'",
+            confirmMessage: Loc["MacroConfirmNet"]);
+
+    [RelayCommand]
+    private async Task RestartFirewallAsync() =>
+        await RunMacroAsync(
+            Loc["MacroRestartFwBtn"],
+            "/etc/init.d/firewall restart && echo 'Firewall restarted'");
+
+    [RelayCommand]
+    private async Task PingTestAsync() =>
+        await RunMacroAsync(
+            Loc["MacroPingBtn"],
+            "ping -c 3 -W 2 1.1.1.1");
+
+    [RelayCommand]
+    private async Task RebootRouterAsync() =>
+        await RunMacroAsync(
+            Loc["MacroRebootBtn"],
+            "reboot && echo 'Rebooting...'",
+            confirmMessage: Loc["MacroConfirmReboot"]);
+
+    [RelayCommand]
+    private async Task RunCustomMacroAsync()
+    {
+        var page = Shell.Current?.CurrentPage;
+        if (page is null) return;
+        string? cmd = await page.DisplayPromptAsync(
+            Loc["MacroCustomBtn"],
+            Loc["MacroCustomPrompt"],
+            accept: Loc["MacroRunAccept"],
+            cancel: Loc["CancelBtn"],
+            placeholder: "df -h");
+        if (!string.IsNullOrWhiteSpace(cmd))
+            await RunMacroAsync(cmd.Trim(), cmd.Trim());
+    }
+
+    private async Task RunMacroAsync(string label, string command, string? confirmMessage = null)
+    {
+        if (IsBusy) return;
+        if (_connectionManager.ActiveSession is not { IsConnected: true } session)
+        {
+            MacroOutput = Loc["TunnelNoActive"];
+            HasMacroOutput = true;
+            return;
+        }
+
+        var profile = _connectionManager.ActiveProfile;
+        string user = string.IsNullOrWhiteSpace(profile?.LuciUsername) ? "root" : profile.LuciUsername;
+        string? pwd = profile is not null ? await _store.GetLuciPasswordAsync(profile.RouterPubHex) : null;
+        if (string.IsNullOrEmpty(pwd))
+        {
+            ShowCredentialsForm = true;
+            CredentialsMessage = Loc["MacroNeedCreds"];
+            MacroOutput = Loc["MacroNeedCreds"];
+            HasMacroOutput = true;
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(confirmMessage))
+        {
+            var page = Shell.Current?.CurrentPage;
+            if (page is not null)
+            {
+                bool ok = await page.DisplayAlertAsync(label, confirmMessage, Loc["MacroRunAccept"], Loc["CancelBtn"]);
+                if (!ok) return;
+            }
+        }
+
+        IsBusy = true;
+        MacroOutput = $"> {label}...";
+        HasMacroOutput = true;
+        try
+        {
+            var (exitCode, output) = await E2eeSshRunner.RunCommandAsync(session, user, pwd, command);
+            MacroOutput = string.IsNullOrWhiteSpace(output)
+                ? $"[{label}] exit={exitCode}"
+                : $"[{label}] (exit={exitCode})\n{output}";
+        }
+        catch (Exception ex)
+        {
+            MacroOutput = $"[{label}] Error: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     [RelayCommand]

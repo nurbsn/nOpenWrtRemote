@@ -209,6 +209,37 @@ public partial class RouterListViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task RenameAsync(RouterProfile profile)
+    {
+        var page = Shell.Current?.CurrentPage;
+        if (page is null) return;
+
+        string? newName = await page.DisplayPromptAsync(
+            Loc["RenameRouterTitle"],
+            Loc["RenameRouterPrompt"],
+            accept: Loc["SaveBtn"],
+            cancel: Loc["CancelBtn"],
+            initialValue: profile.Name,
+            maxLength: 48);
+
+        if (string.IsNullOrWhiteSpace(newName))
+            return;
+
+        string trimmed = newName.Trim();
+        if (trimmed == profile.Name)
+            return;
+
+        profile.Name = trimmed;
+        await _store.UpsertRouterAsync(profile);
+        if (_connectionManager.ActiveProfile is not null &&
+            string.Equals(_connectionManager.ActiveProfile.RouterPubHex, profile.RouterPubHex, StringComparison.OrdinalIgnoreCase))
+        {
+            _connectionManager.ActiveProfile.Name = trimmed;
+        }
+        await RefreshAsync();
+    }
+
+    [RelayCommand]
     private async Task RemoveAsync(RouterProfile profile)
     {
         await _store.RemoveRouterAsync(profile.Id);
