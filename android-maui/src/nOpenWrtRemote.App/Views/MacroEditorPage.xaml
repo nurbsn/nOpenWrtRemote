@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:nOpenWrtRemote.App.ViewModels"
+             x:Class="nOpenWrtRemote.App.Views.MacroEditorPage"
+             x:DataType="vm:MacroEditorViewModel"
+             Title="{Binding PageTitle}"
+             BackgroundColor="#0B1120">
+
+  <ScrollView>
+    <VerticalStackLayout Padding="16" Spacing="12">
+      <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="14">
+        <VerticalStackLayout Spacing="10">
+          <Label Text="{Binding Loc[MacroNameLabel]}" FontSize="13" FontAttributes="Bold" TextColor="#CBD5E1" />
+          <Entry Text="{Binding Name}" Placeholder="{Binding Loc[MacroNamePlaceholder]}"
+                 BackgroundColor="#0B1120" TextColor="White" />
+
+          <Label Text="{Binding Loc[MacroExecLabel]}" FontSize="13" FontAttributes="Bold" TextColor="#CBD5E1" />
+          <Editor Text="{Binding ExecuteScript}" Placeholder="uci set ...; uci commit; wifi reload"
+                  AutoSize="TextChanges" MinimumHeightRequest="96" FontFamily="monospace" FontSize="12"
+                  BackgroundColor="#0B1120" TextColor="#E2E8F0" />
+
+          <Label Text="{Binding Loc[MacroStatusLabel]}" FontSize="13" FontAttributes="Bold" TextColor="#CBD5E1" />
+          <Label Text="{Binding Loc[MacroStatusHint]}" FontSize="11" TextColor="#94A3B8" />
+          <Editor Text="{Binding StatusScript}" Placeholder="echo 'ON|OK'"
+                  AutoSize="TextChanges" MinimumHeightRequest="72" FontFamily="monospace" FontSize="12"
+                  BackgroundColor="#0B1120" TextColor="#E2E8F0" />
+
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+            <Label Text="{Binding Loc[MacroRequireConfirmLabel]}" TextColor="#CBD5E1" FontSize="13" VerticalOptions="Center" />
+            <Switch Grid.Column="1" IsToggled="{Binding RequireConfirmation}" OnColor="#38BDF8" />
+          </Grid>
+        </VerticalStackLayout>
+      </Border>
+
+      <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="14">
+        <VerticalStackLayout Spacing="8">
+          <Label Text="{Binding Loc[MacroAiTitle]}" FontSize="14" FontAttributes="Bold" TextColor="#38BDF8" />
+          <Label Text="{Binding Loc[MacroAiDesc]}" FontSize="12" TextColor="#94A3B8" />
+          <Entry Text="{Binding AiGoal}" Placeholder="{Binding Loc[MacroAiGoalPlaceholder]}"
+                 BackgroundColor="#0B1120" TextColor="White" />
+          <Editor Text="{Binding AiPromptText}" IsReadOnly="True" AutoSize="TextChanges"
+                  FontSize="11" BackgroundColor="#0B1120" TextColor="#CBD5E1" />
+          <Button Text="{Binding Loc[MacroAiCopyBtn]}" BackgroundColor="#1E293B" TextColor="#38BDF8"
+                  CornerRadius="10" FontAttributes="Bold" Command="{Binding CopyAiPromptCommand}" />
+        </VerticalStackLayout>
+      </Border>
+
+      <Label Text="{Binding StatusMessage}" TextColor="#4ADE80" FontSize="12" HorizontalTextAlignment="Center" />
+
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+        <Button Grid.Column="0" Text="{Binding Loc[CancelBtn]}" BackgroundColor="#1E293B" TextColor="White"
+                CornerRadius="12" HeightRequest="46" Command="{Binding CancelCommand}" />
+        <Button Grid.Column="1" Text="{Binding Loc[SaveBtn]}" BackgroundColor="#38BDF8" TextColor="#0B1120"
+                FontAttributes="Bold" CornerRadius="12" HeightRequest="46" Command="{Binding SaveCommand}" />
+      </Grid>
+    </VerticalStackLayout>
+  </ScrollView>
+</ContentPage>

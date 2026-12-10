@@ -3,6 +3,17 @@ using System.Text.Json;
 
 namespace nOpenWrtRemote.Core.Network;
 
+public sealed class ConnectedClientInfo
+{
+    public string Mac { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string IpAddress { get; set; } = string.Empty;
+    public string Ip6Address { get; set; } = string.Empty;
+    public string HostapdInterface { get; set; } = string.Empty;
+    public string ConnectionBadge { get; set; } = "LAN";
+    public int? SignalDbm { get; set; }
+}
+
 public sealed class RouterTelemetrySnapshot
 {
     public string Hostname { get; set; } = "OpenWrt";
@@ -18,6 +29,7 @@ public sealed class RouterTelemetrySnapshot
     public string WanIp { get; set; } = "-";
     public bool WanUp { get; set; }
     public int ConnectedDevicesCount { get; set; }
+    public List<ConnectedClientInfo> Clients { get; set; } = [];
     public int LatencyMs { get; set; }
 }
 
@@ -118,7 +130,36 @@ public static class UbusClient
 
                 case 4:
                     if (body.ValueKind == JsonValueKind.Object)
-                        snap.ConnectedDevicesCount = body.EnumerateObject().Count();
+                    {
+                        var clients = new List<ConnectedClientInfo>();
+                        foreach (var prop in body.EnumerateObject())
+                        {
+                            string mac = prop.Name.ToUpperInvariant();
+                            string name = prop.Value.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? string.Empty : string.Empty;
+                            string ip4 = string.Empty;
+                            if (prop.Value.TryGetProperty("ipaddrs", out var ips4) && ips4.ValueKind == JsonValueKind.Array && ips4.GetArrayLength() > 0)
+                                ip4 = ips4[0].GetString() ?? string.Empty;
+                            string ip6 = string.Empty;
+                            if (prop.Value.TryGetProperty("ip6addrs", out var ips6) && ips6.ValueKind == JsonValueKind.Array && ips6.GetArrayLength() > 0)
+                                ip6 = ips6[0].GetString() ?? string.Empty;
+
+                            clients.Add(new ConnectedClientInfo
+                            {
+                                Mac = mac,
+                                Name = name,
+                                IpAddress = ip4,
+                                Ip6Address = ip6
+                            });
+                        }
+
+                        snap.ConnectedDevicesCount = clients.Count;
+                        snap.Clients = clients
+                            .OrderByDescending(c => !string.IsNullOrEmpty(c.IpAddress))
+                            .ThenByDescending(c => !string.IsNullOrEmpty(c.Name))
+                            .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                            .ThenBy(c => c.IpAddress, StringComparer.OrdinalIgnoreCase)
+                            .ToList();
+                    }
                     break;
             }
         }

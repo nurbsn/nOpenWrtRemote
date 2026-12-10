@@ -28,6 +28,7 @@ public static class MauiProgram
         builder.Services.AddTransient<SettingsViewModel>();
         builder.Services.AddTransient<SshConsoleViewModel>();
         builder.Services.AddTransient<InstallRouterViewModel>();
+        builder.Services.AddTransient<MacroEditorViewModel>();
 
         builder.Services.AddTransient<RouterListPage>();
         builder.Services.AddTransient<PairRouterPage>();
@@ -36,6 +37,7 @@ public static class MauiProgram
         builder.Services.AddTransient<SettingsPage>();
         builder.Services.AddTransient<SshConsolePage>();
         builder.Services.AddTransient<InstallRouterPage>();
+        builder.Services.AddTransient<MacroEditorPage>();
 
         return builder.Build();
     }

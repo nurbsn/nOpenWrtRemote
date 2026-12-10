@@ -13,5 +13,6 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("ssh", typeof(SshConsolePage));
         Routing.RegisterRoute("install", typeof(InstallRouterPage));
         Routing.RegisterRoute("settings", typeof(SettingsPage));
+        Routing.RegisterRoute("macro-editor", typeof(MacroEditorPage));
     }
 }

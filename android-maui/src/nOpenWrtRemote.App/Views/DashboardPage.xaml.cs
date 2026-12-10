@@ -16,6 +16,6 @@ public partial class DashboardPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        await _vm.LoadTelemetryAsync();
+        await _vm.OnPageAppearingAsync();
     }
 }

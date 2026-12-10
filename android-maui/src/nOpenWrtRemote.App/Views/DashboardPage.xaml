@@ -71,39 +71,100 @@
 
       <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="16">
         <VerticalStackLayout Spacing="8">
-          <Label Text="{Binding Loc[WanSection]}" FontSize="15" FontAttributes="Bold" TextColor="White" />
+          <Grid ColumnDefinitions="*,Auto">
+            <Grid.GestureRecognizers>
+              <TapGestureRecognizer Command="{Binding ToggleClientsExpandedCommand}" />
+            </Grid.GestureRecognizers>
+            <Label Text="{Binding Loc[WanSection]}" FontSize="15" FontAttributes="Bold" TextColor="White" VerticalOptions="Center" />
+            <Label Grid.Column="1" Text="{Binding ClientsChevron}" FontSize="16" FontAttributes="Bold" TextColor="#38BDF8" VerticalOptions="Center" />
+          </Grid>
           <Label Text="{Binding WanStatus}" TextColor="#CBD5E1" />
           <Label Text="{Binding ClientsCount, StringFormat='Clients: {0}'}" TextColor="#CBD5E1" />
+
+          <VerticalStackLayout Spacing="6" IsVisible="{Binding IsClientsExpanded}"
+                               BindableLayout.ItemsSource="{Binding Clients}" Margin="0,4,0,0">
+            <BindableLayout.ItemTemplate>
+              <DataTemplate x:DataType="vm:ClientRowViewModel">
+                <Border BackgroundColor="#0B1120" Stroke="#1E293B" StrokeShape="RoundRectangle 10" Padding="10,8">
+                  <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2">
+                    <Label Grid.Row="0" Grid.Column="0" Text="{Binding DisplayName}" FontSize="13" FontAttributes="Bold" TextColor="White" LineBreakMode="TailTruncation" />
+                    <Border Grid.Row="0" Grid.Column="1" BackgroundColor="#1E293B" StrokeShape="RoundRectangle 6" Padding="6,2" VerticalOptions="Center">
+                      <Label Text="{Binding ConnectionBadge}" TextColor="#38BDF8" FontSize="10" FontAttributes="Bold" />
+                    </Border>
+                    <Label Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" FontSize="11" TextColor="#94A3B8" LineBreakMode="MiddleTruncation">
+                      <Label.Text>
+                        <MultiBinding StringFormat="{}{0} • {1}">
+                          <Binding Path="IpDisplay" />
+                          <Binding Path="Mac" />
+                        </MultiBinding>
+                      </Label.Text>
+                    </Label>
+                    <Button Grid.Row="0" Grid.RowSpan="2" Grid.Column="2"
+                            Text="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=Loc[DisconnectClientBtn]}"
+                            BackgroundColor="#450A0A" TextColor="#FCA5A5" FontSize="11" Padding="10,4" CornerRadius="8" VerticalOptions="Center"
+                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=DisconnectClientCommand}"
+                            CommandParameter="{Binding .}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </BindableLayout.ItemTemplate>
+          </VerticalStackLayout>
         </VerticalStackLayout>
       </Border>
 
       <Border BackgroundColor="#111A2E" Stroke="#1E293B" StrokeShape="RoundRectangle 14" Padding="16">
         <VerticalStackLayout Spacing="8">
-          <Label Text="{Binding Loc[MacrosSection]}" FontSize="15" FontAttributes="Bold" TextColor="White" />
-          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-            <Button Grid.Row="0" Grid.Column="0" Text="{Binding Loc[MacroWifiToggleBtn]}"
-                    BackgroundColor="#1E293B" TextColor="#38BDF8" CornerRadius="10" FontSize="12"
-                    Command="{Binding ToggleWifiCommand}" />
-            <Button Grid.Row="0" Grid.Column="1" Text="{Binding Loc[MacroWifiStatusBtn]}"
-                    BackgroundColor="#1E293B" TextColor="#CBD5E1" CornerRadius="10" FontSize="12"
-                    Command="{Binding WifiStatusCommand}" />
-            <Button Grid.Row="1" Grid.Column="0" Text="{Binding Loc[MacroRestartNetBtn]}"
-                    BackgroundColor="#1E293B" TextColor="#FBBF24" CornerRadius="10" FontSize="12"
-                    Command="{Binding RestartNetworkCommand}" />
-            <Button Grid.Row="1" Grid.Column="1" Text="{Binding Loc[MacroRestartFwBtn]}"
-                    BackgroundColor="#1E293B" TextColor="#FBBF24" CornerRadius="10" FontSize="12"
-                    Command="{Binding RestartFirewallCommand}" />
-            <Button Grid.Row="2" Grid.Column="0" Text="{Binding Loc[MacroPingBtn]}"
-                    BackgroundColor="#1E293B" TextColor="#4ADE80" CornerRadius="10" FontSize="12"
-                    Command="{Binding PingTestCommand}" />
-            <Button Grid.Row="2" Grid.Column="1" Text="{Binding Loc[MacroRebootBtn]}"
-                    BackgroundColor="#450A0A" TextColor="#FCA5A5" CornerRadius="10" FontSize="12"
-                    Command="{Binding RebootRouterCommand}" />
-            <Button Grid.Row="3" Grid.ColumnSpan="2" Text="{Binding Loc[MacroCustomBtn]}"
-                    BackgroundColor="#0F172A" BorderColor="#334155" BorderWidth="1"
-                    TextColor="#38BDF8" CornerRadius="10" FontSize="12"
-                    Command="{Binding RunCustomMacroCommand}" />
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <Label Text="{Binding Loc[MacrosSection]}" FontSize="15" FontAttributes="Bold" TextColor="White" VerticalOptions="Center" />
+            <Button Grid.Column="1" Text="↻" BackgroundColor="#1E293B" TextColor="#CBD5E1"
+                    FontSize="14" WidthRequest="36" HeightRequest="34" Padding="0" CornerRadius="8"
+                    Command="{Binding RefreshMacroStatusesCommand}" />
+            <Button Grid.Column="2" Text="+" BackgroundColor="#0284C7" TextColor="White"
+                    FontSize="16" FontAttributes="Bold" WidthRequest="36" HeightRequest="34" Padding="0" CornerRadius="8"
+                    Command="{Binding AddMacroCommand}" />
           </Grid>
+
+          <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Macros}">
+            <BindableLayout.ItemTemplate>
+              <DataTemplate x:DataType="vm:MacroRowViewModel">
+                <SwipeView>
+                  <SwipeView.RightItems>
+                    <SwipeItems Mode="Reveal">
+                      <SwipeItem Text="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=Loc[DeleteBtn]}"
+                                 BackgroundColor="#B91C1C"
+                                 Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=DeleteMacroCommand}"
+                                 CommandParameter="{Binding .}" />
+                    </SwipeItems>
+                  </SwipeView.RightItems>
+                  <Border BackgroundColor="#0F172A" Stroke="#1E293B" StrokeShape="RoundRectangle 10" Padding="12,10">
+                    <Border.GestureRecognizers>
+                      <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=RunMacroItemCommand}"
+                                            CommandParameter="{Binding .}" />
+                    </Border.GestureRecognizers>
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                      <BoxView Grid.Column="0" WidthRequest="10" HeightRequest="10" CornerRadius="5"
+                               Color="{Binding StatusColor}" VerticalOptions="Center" />
+                      <Label Grid.Column="1" Text="{Binding Name}" TextColor="White" FontSize="14" FontAttributes="Bold"
+                             VerticalOptions="Center" LineBreakMode="TailTruncation" />
+                      <Border Grid.Column="2" BackgroundColor="#1E293B" StrokeShape="RoundRectangle 6" Padding="8,3" VerticalOptions="Center">
+                        <Label Text="{Binding StatusText}" TextColor="#CBD5E1" FontSize="11" />
+                      </Border>
+                      <Button Grid.Column="3" Text="✎" BackgroundColor="#1E293B" TextColor="#38BDF8"
+                              FontSize="14" WidthRequest="34" HeightRequest="32" Padding="0" CornerRadius="8"
+                              Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=EditMacroCommand}"
+                              CommandParameter="{Binding .}" />
+                    </Grid>
+                  </Border>
+                </SwipeView>
+              </DataTemplate>
+            </BindableLayout.ItemTemplate>
+          </VerticalStackLayout>
+
+          <Button Text="{Binding Loc[MacroCustomBtn]}"
+                  BackgroundColor="#0F172A" BorderColor="#334155" BorderWidth="1"
+                  TextColor="#38BDF8" CornerRadius="10" FontSize="12"
+                  Command="{Binding RunCustomMacroCommand}" />
+
           <Border BackgroundColor="#0B1120" Stroke="#1E293B" StrokeShape="RoundRectangle 8" Padding="10"
                   IsVisible="{Binding HasMacroOutput}">
             <Label Text="{Binding MacroOutput}" TextColor="#E2E8F0" FontFamily="monospace" FontSize="11" />
